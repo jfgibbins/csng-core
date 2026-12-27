@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 _csng_boot="${CSNG_CORE_DIR:-$(dirname "${BASH_SOURCE[0]}")/../../core}/build.func"
-source "$_csng_boot" 2> /dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.csng.gw/csng/core/main}/core/build.func")
+source "$_csng_boot" 2> /dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func")
 
 #definitions
 APP="Debian" #prefer as a function, takes explicit arg or file name, similiar to how CSNG does now, handles normalizing and assignment to other variables for use elsewhere
