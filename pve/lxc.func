@@ -95,7 +95,6 @@ build_container() {
   )
   [[ -n "${var_swap:-}" ]] && args+=(--swap "$var_swap")
   [[ -n "${var_features:-}" ]] && args+=(--features "$var_features")
-  [[ -n "${var_description:-}" ]] && args+=(--description "$var_description")
 
   msg_info "Creating container $CTID"
   pct create "${args[@]}" || return $?
