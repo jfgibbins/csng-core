@@ -3,30 +3,100 @@
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 _CSNG_BUILD_DISPATCHED=1
 
-_csng_core_dir="${CSNG_CORE_DIR:-}"
-if [[ -z "$_csng_core_dir" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-  _csng_core_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
-fi
-CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
-CSNG_CORE_DIR="$_csng_core_dir"
-export CSNG_CORE_URL CSNG_CORE_DIR
+_CSNG_CORE_DEFAULT_URL="https://raw.githubusercontent.com/jfgibbins/csng-core/main"
+_CSNG_SCRIPTS_DEFAULT_URL="https://raw.githubusercontent.com/jfgibbins/csng/main"
 
-csng_source() {
-  local path="${1:?module path required}" file
-  if [[ -n "$CSNG_CORE_DIR" && -f "$CSNG_CORE_DIR/$path" ]]; then
-    source "$CSNG_CORE_DIR/$path"
-    return
+# Resolve the engine from this file when sourced locally.
+if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  _csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)"
+  CSNG_CORE_DIR="$_csng_this_dir"
+  unset _csng_this_dir
+fi
+
+# Resolve the invoking scripts checkout independently of the engine checkout.
+if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
+  _csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[1]:-}}"
+  if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
+    _csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" >/dev/null 2>&1 && pwd -P)"
+    while [[ -n "$_csng_dir" && "$_csng_dir" != "/" ]]; do
+      if [[ -d "$_csng_dir/scripts/ct" && -d "$_csng_dir/scripts/vm" ]]; then
+        CSNG_SCRIPTS_ROOT="$_csng_dir"
+        break
+      fi
+      if [[ -d "$_csng_dir/builds/ct" ]]; then
+        CSNG_SCRIPTS_ROOT="$_csng_dir"
+        break
+      fi
+      _csng_dir="$(cd -- "$_csng_dir/.." >/dev/null 2>&1 && pwd -P)"
+    done
   fi
-  command -v curl >/dev/null 2>&1 || {
-    printf 'CSNG engine: curl is required to load %s\n' "$path" >&2
-    return 127
-  }
-  source <(curl -fsSL "$CSNG_CORE_URL/$path") || {
-    printf 'CSNG engine: unable to load %s\n' "$path" >&2
-    return 1
-  }
+  unset _csng_caller _csng_dir
+fi
+
+CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
+CSNG_SCRIPTS_URL="${CSNG_SCRIPTS_URL:-$_CSNG_SCRIPTS_DEFAULT_URL}"
+export CSNG_CORE_DIR CSNG_CORE_URL CSNG_SCRIPTS_ROOT CSNG_SCRIPTS_URL
+
+_csng_is_engine_path() {
+  case "${1:-}" in
+    core/*|pve/*|lxc/*|host/*|api/*|lib/*|ui/*|vm/*|incus/*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
-csng_source core/runtime.func || return $?
-csng_source pve/lxc.func || return $?
-unset _csng_core_dir
+_csng_local_path() {
+  local rel="${1:?relative path}" candidate
+  if _csng_is_engine_path "$rel"; then
+    [[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
+    candidate="$CSNG_CORE_DIR/$rel"
+  else
+    [[ -n "${CSNG_SCRIPTS_ROOT:-}" ]] || return 1
+    candidate="$CSNG_SCRIPTS_ROOT/$rel"
+  fi
+  [[ -f "$candidate" ]] || return 1
+  printf '%s\n' "$candidate"
+}
+
+_csng_remote_url() {
+  local rel="${1:?relative path}"
+  if _csng_is_engine_path "$rel"; then
+    printf '%s/%s\n' "$CSNG_CORE_URL" "$rel"
+  else
+    printf '%s/%s\n' "$CSNG_SCRIPTS_URL" "$rel"
+  fi
+}
+
+_csng_download() {
+  local url="${1:?url}"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url"
+  else
+    wget -qO- "$url"
+  fi
+}
+
+_csng_fetch_text() {
+  local rel="${1:?relative path}" file
+  if file="$(_csng_local_path "$rel")"; then
+    cat "$file"
+  else
+    _csng_download "$(_csng_remote_url "$rel")"
+  fi
+}
+
+_csng_source_func() {
+  local rel="${1:?relative path}" file
+  if file="$(_csng_local_path "$rel")"; then
+    # shellcheck disable=SC1090
+    source "$file"
+  else
+    # shellcheck disable=SC1090
+    source <(_csng_download "$(_csng_remote_url "$rel")")
+  fi
+}
+
+# Source-origin detection is optional and never couples the two repositories.
+_csng_source_func core/runtime.func || return $?
+_csng_source_func pve/lxc.func || return $?
+
+unset _CSNG_CORE_DEFAULT_URL _CSNG_SCRIPTS_DEFAULT_URL
