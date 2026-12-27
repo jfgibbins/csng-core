@@ -128,7 +128,7 @@ _csng_prefetch() {
 
 	local args=()
 	for rel in "$@"; do
-		[[ "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != ** && "$rel" != ** ]] || return 2
+		[[ "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 2
 		case "/$rel/" in
 			*/../* | */./*) return 2 ;;
 		esac
@@ -142,7 +142,9 @@ _csng_prefetch() {
 	[[ -n "$dir" ]] || return 1
 
 	for rel in "$@"; do
-		[[ "$rel" != */* ]] || mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
+		if [[ "$rel" == */* ]]; then
+			mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
+		fi
 		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
 
