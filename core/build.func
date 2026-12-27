@@ -4,9 +4,14 @@
 _CSNG_BUILD_DISPATCHED=1
 
 # Resolve this checkout from the entry file; callers may override it.
-if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-  CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)"
-fi
+case "${BASH_SOURCE[0]:-}" in
+  /dev/fd/*|/proc/self/fd/*) ;;
+  *)
+    if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+      CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)"
+    fi
+    ;;
+esac
 
 CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 export CSNG_CORE_DIR CSNG_CORE_URL
