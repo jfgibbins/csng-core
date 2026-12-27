@@ -156,7 +156,7 @@ _csng_prefetch() {
 	done
 	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
-	_csng_net_log "files $fetched/$total" "$((end - start))" "prefetch"
+	_csng_net_log "engine modules $fetched/$total" "$((end - start))" "prefetch"
 	printf '%s\n' "$dir"
 }
 
