@@ -1,34 +1,3 @@
-#!/usr/bin/env bash
-# Copyright (c) 2021-2026 community-scripts ORG
-# Author: tteck (tteckster) | MickLesk | michelroegl-brunner
-# License: MIT | https://raw.githubusercontent.com/community-scripts/core/main/LICENSE
-
-# ==============================================================================
-# BUILD.FUNC — TWO-ROOT ENTRY POINT
-# ==============================================================================
-# The engine (this repo, community-scripts/core) and the scripts (ProxmoxVE,
-# DevScripts, Incus) live in SEPARATE repositories, so a single origin can no
-# longer address both. Everything below distinguishes two roots:
-#
-#   ENGINE  — shared/ pve/ incus/     → core
-#   SCRIPTS — ct/ install/ vm/        → whichever script repo invoked us
-#
-# Each root resolves independently, so a fork/branch of core can be tested
-# against production scripts and vice versa:
-#
-#   COMMUNITY_SCRIPTS_CORE_URL / COMMUNITY_SCRIPTS_CORE_DIR   → engine
-#   COMMUNITY_SCRIPTS_URL      / COMMUNITY_SCRIPTS_ROOT       → scripts
-#
-# Paths are folder-qualified: "core/core.func", "pve/backend.func",
-# "incus/build.func" for the engine, "ct/…" and "install/…" for the scripts.
-# ==============================================================================
-
-[[ -n "${_LXC_BUILD_DISPATCHED:-}" ]] && return
-_LXC_BUILD_DISPATCHED=1
-
-_CS_DEFAULT_URL="${_CS_DEFAULT_URL:-https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main}"
-_CS_CORE_DEFAULT_URL="${_CS_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/community-scripts/core/main}"
-
 # ── Engine layout ─────────────────────────────────────────────────────────────
 # Paths are folder-qualified ("incus/backend.func"), so the folder itself says
 # which root a path belongs to and no name→folder map is needed. That is also
