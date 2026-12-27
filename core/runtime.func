@@ -3,7 +3,10 @@
 [[ -n "${_CSNG_RUNTIME_LOADED:-}" ]] && return 0
 _CSNG_RUNTIME_LOADED=1
 
-csng_source shared/msg.func || return $?
+csng_source core/shared/msg.func || return $?
+
+formatting
+icons
 
 header_info() {
   local app="${1:-CSNG}"
