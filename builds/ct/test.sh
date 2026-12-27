@@ -1,26 +1,7 @@
 #!/usr/bin/env bash
 
 _csng_root="${CSNG_CORE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." > /dev/null 2>&1 && pwd -P)}"
-_csng_boot="${_csng_root}/core/build.func"
-
-if [[ -f "$_csng_boot" ]]; then
-  source "$_csng_boot" || exit $?
-else
-  _csng_boot_tmp="$(mktemp)" || exit 1
-  if ! curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 \
-    "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func" \
-    -o "$_csng_boot_tmp"; then
-    rm -f "$_csng_boot_tmp"
-    printf 'Unable to download the CSNG build engine.\n' >&2
-    exit 1
-  fi
-  source <(cat "$_csng_boot_tmp")
-  _csng_boot_rc=$?
-  rm -f "$_csng_boot_tmp"
-  (( _csng_boot_rc == 0 )) || exit "$_csng_boot_rc"
-fi
-unset _csng_root _csng_boot _csng_boot_tmp _csng_boot_rc
-
+source "${_csng_root}/core/build.func" || exit $?
 # Application definition
 APP="Debian"
 
