@@ -107,7 +107,17 @@ _csng_download() {
 		printf 'CSNG engine: curl or wget is required to load %s\n' "$url" >&2
 		return 127
 	}
-	wget -qO- "$url"
+	local body start end rc=0
+	body="$(mktemp)" || return 1
+	start="$(date +%s%3N 2>/dev/null || printf '0')"
+	wget -qO "$body" "$url" || rc=$?
+	end="$(date +%s%3N 2>/dev/null || printf '0')"
+	if ((rc == 0)); then
+		_csng_net_log "wget transfer" "$((end - start))" "$url"
+		cat -- "$body"
+	fi
+	rm -f -- "$body"
+	return "$rc"
 }
 
 _csng_curl_has_parallel() {
