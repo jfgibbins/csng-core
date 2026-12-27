@@ -1,0 +1,462 @@
+# ==============================================================================
+# Terminal formatting and display
+# ==============================================================================
+
+color() {
+	YW=$(echo "\033[33m")    # Yellow
+	YWB=$'\e[93m'            # Bright yellow
+	BL=$(echo "\033[36m")    # Cyan
+	RD=$(echo "\033[01;31m") # Bold red
+	BGN=$(echo "\033[4;92m") # Underlined bright green
+	GN=$(echo "\033[1;92m")  # Bold bright green
+	DGN=$(echo "\033[32m")   # Dark green
+	CL=$(echo "\033[m")      # Reset all formatting
+
+	if [[ -n "${dev_mode:-}" ]]; then
+		BGN=$(echo "\033[4;91m") # Underlined bright red (dev mode)
+		GN=$(echo "\033[1;91m")  # Bold bright red (dev mode)
+		DGN=$(echo "\033[31m")   # Dark red (dev mode)
+	fi
+}
+
+color_spinner() {
+	CS_YW=$'\033[33m'
+	CS_YWB=$'\033[93m'
+	CS_CL=$'\033[m'
+}
+
+formatting() {
+	BFR="\\r\\033[K"
+	BOLD=$(echo "\033[1m")
+	HOLD=" "
+	TAB="  "
+	TAB3="      "
+}
+
+icons() {
+	CM="${TAB}✔️${TAB}"
+	CROSS="${TAB}✖️${TAB}"
+	DNSOK="✔️ "
+	DNSFAIL="${TAB}✖️${TAB}"
+	INFO="${TAB}💡${TAB}${CL}"
+	OVERRIDE="${TAB}🔀${TAB}${CL}"
+	OS="${TAB}🖥️${TAB}${CL}"
+	OSVERSION="${TAB}🌟${TAB}${CL}"
+	CONTAINERTYPE="${TAB}📦${TAB}${CL}"
+	DISKSIZE="${TAB}💾${TAB}${CL}"
+	CPUCORE="${TAB}🧠${TAB}${CL}"
+	RAMSIZE="${TAB}🛠️${TAB}${CL}"
+	SEARCH="${TAB}🔍${TAB}${CL}"
+	VERBOSE_CROPPED="🔍${TAB}"
+	VERIFYPW="${TAB}🔐${TAB}${CL}"
+	CONTAINERID="${TAB}🆔${TAB}${CL}"
+	HOSTNAME="${TAB}🏠${TAB}${CL}"
+	BRIDGE="${TAB}🌉${TAB}${CL}"
+	NETWORK="${TAB}📡${TAB}${CL}"
+	GATEWAY="${TAB}🌐${TAB}${CL}"
+	ICON_DISABLEIPV6="${TAB}🚫${TAB}${CL}"
+	DEFAULT="${TAB}⚙️${TAB}${CL}"
+	MACADDRESS="${TAB}🔗${TAB}${CL}"
+	VLANTAG="${TAB}🏷️${TAB}${CL}"
+	ROOTSSH="${TAB}🔑${TAB}${CL}"
+	CREATING="${TAB}🚀${TAB}${CL}"
+	ADVANCED="${TAB}🧩${TAB}${CL}"
+	FUSE="${TAB}🗂️${TAB}${CL}"
+	GPU="${TAB}🎮${TAB}${CL}"
+	HOURGLASS="${TAB}⏳${TAB}"
+}
+
+# ==============================================================================
+# Shared message state
+# ==============================================================================
+
+declare -ga _MSG_BLOCKS
+
+# ==============================================================================
+# Logging
+# ==============================================================================
+
+get_active_logfile() {
+	if [[ -n "${_HOST_LOGFILE:-}" ]]; then
+		echo "$_HOST_LOGFILE"
+	elif [[ -n "${INSTALL_LOG:-}" ]]; then
+		echo "$INSTALL_LOG"
+	elif [[ -n "${BUILD_LOG:-}" ]]; then
+		echo "$BUILD_LOG"
+	else
+		echo "${_CS_RUN_LOG:-/tmp/build-$(date +%Y%m%d_%H%M%S).log}"
+	fi
+}
+
+_CS_RUN_LOG="${_CS_RUN_LOG:-/tmp/build-$(date +%Y%m%d_%H%M%S).log}"
+
+strip_ansi() {
+	if [[ $# -gt 0 ]]; then
+		echo -e "$*" | sed 's/\x1b\[[0-9;]*m//g; s/\x1b\[[0-9;]*[a-zA-Z]//g'
+	else
+		sed 's/\x1b\[[0-9;]*m//g; s/\x1b\[[0-9;]*[a-zA-Z]//g'
+	fi
+}
+
+log_msg() {
+	local msg="$*"
+	local logfile
+	logfile="$(get_active_logfile)"
+
+	[[ -z "$msg" ]] && return 0
+	[[ -z "$logfile" ]] && return 0
+
+	mkdir -p "$(dirname "$logfile")" 2> /dev/null || true
+
+	local clean_msg
+	clean_msg=$(strip_ansi "$msg")
+	echo "[$(date '+%Y-%m-%d %H:%M:%S')] $clean_msg" >> "$logfile" 2> /dev/null || true
+}
+
+# ==============================================================================
+# Execution environment helpers
+# ==============================================================================
+
+is_verbose_mode() {
+	local verbose="${VERBOSE:-${var_verbose:-no}}"
+	[[ "$verbose" != "no" ]] && return 0
+	[[ ! -t 2 && "${CS_ANIMATION_OK:-0}" != "1" ]]
+}
+
+is_alpine() {
+	local os_id="${var_os:-${PCT_OSTYPE:-}}"
+
+	if [[ -z "$os_id" && -f /etc/os-release ]]; then
+		os_id="$(
+			. /etc/os-release 2> /dev/null
+			echo "${ID:-}"
+		)"
+	fi
+
+	[[ "$os_id" == "alpine" ]]
+}
+
+_cs_reattach_output() {
+	[[ "${_CS_HANGUP:-}" == "1" ]] || return 0
+
+	local log="${_CS_HANGUP_LOG:-}"
+	[[ -n "$log" ]] || log="$(get_active_logfile)"
+	[[ -n "$log" ]] || return 0
+
+	if [[ -p /dev/stdin || -f /dev/stdin ]]; then
+		exec >> "$log" 2>&1
+	else
+		exec < /dev/null >> "$log" 2>&1
+	fi
+}
+
+_cs_drop_silent_record() {
+	[[ -n "${_SILENT_FAILED_LOG:-}" ]] && rm -f "${_SILENT_FAILED_LOG}.errinfo" 2> /dev/null
+	unset _SILENT_FAILED_RC _SILENT_FAILED_CMD _SILENT_FAILED_LINE _SILENT_FAILED_LOG
+}
+
+# ==============================================================================
+# Development step timing
+# ==============================================================================
+
+_dev_timing_dir() {
+	local base d
+
+	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
+		[[ -d "$base" ]] || continue
+		d="${base}/cs-timing.$$"
+
+		mkdir -p "$d" 2> /dev/null || continue
+		{ : > "${d}/.probe"; } 2> /dev/null || continue
+
+		printf '%s' "$d"
+		return 0
+	done
+
+	return 1
+}
+
+_dev_step_key() {
+	local k="${1//[^a-zA-Z0-9]/_}"
+	printf '%s' "${k:0:60}"
+}
+
+_dev_step_start() {
+	[[ "${DEV_MODE_TIMING:-false}" == "true" ]] || return 0
+
+	local d
+	d="$(_dev_timing_dir)" || return 0
+
+	printf '%s' "${EPOCHREALTIME/[.,]/}" > "${d}/s.$(_dev_step_key "$1")" 2> /dev/null
+}
+
+_dev_step_end() {
+	[[ "${DEV_MODE_TIMING:-false}" == "true" ]] || return 0
+
+	local d key start ms
+	d="$(_dev_timing_dir)" || return 0
+
+	key="$(_dev_step_key "$1")"
+	[[ -s "${d}/s.${key}" ]] || return 0
+
+	read -r start < "${d}/s.${key}"
+	rm -f "${d}/s.${key}"
+
+	ms=$(((${EPOCHREALTIME/[.,]/} - start) / 1000))
+
+	printf '%s %s\n' "$ms" "$key" >> "${d}/done"
+	printf ' %s(%s ms)%s' "${DGN:-}" "$ms" "${CL:-}"
+}
+
+# ==============================================================================
+# Spinner primitives
+# ==============================================================================
+
+_msg_fit() {
+	local msg="$1" reserved="${2:-4}" size cols max
+
+	size="$(stty size 2> /dev/null < /dev/tty)" || size=""
+	cols="${size##* }"
+	[[ "$cols" =~ ^[1-9][0-9]*$ ]] || cols="${COLUMNS:-}"
+
+	if [[ ! "$cols" =~ ^[1-9][0-9]*$ ]]; then
+		printf '%s' "$msg"
+		return 0
+	fi
+
+	max=$((cols - reserved))
+	((max < 10)) && max=10
+
+	if ((${#msg} > max)); then
+		printf '%s…' "${msg:0:max-1}"
+	else
+		printf '%s' "$msg"
+	fi
+}
+
+spinner() {
+	hash -r 2> /dev/null || true
+
+	local chars=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+	local msg
+	msg="$(_msg_fit "${SPINNER_MSG:-Processing...}" 4)"
+
+	local i=0
+	while true; do
+		local index=$((i++ % ${#chars[@]}))
+		printf "\r\033[2K%s %b" "${CS_YWB}${chars[$index]}${CS_CL}" "${CS_YWB}${msg}${CS_CL}"
+		sleep 0.1 2> /dev/null || command sleep 0.1 2> /dev/null || break
+	done
+}
+
+clear_line() {
+	tput cr 2> /dev/null || echo -en "\r"
+	tput el 2> /dev/null || echo -en "\033[K"
+}
+
+stop_spinner() {
+	local pid="${SPINNER_PID:-}"
+	[[ -z "$pid" && -f /tmp/.spinner.pid ]] && pid=$(< /tmp/.spinner.pid)
+
+	if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]]; then
+		if kill "$pid" 2> /dev/null; then
+			sleep 0.05
+			kill -9 "$pid" 2> /dev/null || true
+			wait "$pid" 2> /dev/null || true
+		fi
+		rm -f /tmp/.spinner.pid
+	fi
+
+	unset SPINNER_PID SPINNER_MSG
+	stty sane 2> /dev/null || true
+}
+
+# ==============================================================================
+# Nested message-block handling
+# ==============================================================================
+
+_msg_block_resume() {
+	((${#_MSG_BLOCKS[@]})) || return 0
+
+	SPINNER_MSG="${_MSG_BLOCKS[-1]}"
+
+	if is_verbose_mode || is_alpine; then
+		printf "\r\e[2K%s %b" "${TAB}⏳${TAB}" "${YW}${SPINNER_MSG}${CL}" >&2
+		return 0
+	fi
+
+	color_spinner
+	spinner &
+	SPINNER_PID=$!
+	{ echo "$SPINNER_PID" > /tmp/.spinner.pid; } 2> /dev/null || true
+	disown "$SPINNER_PID" 2> /dev/null || true
+}
+
+# ==============================================================================
+# Public message functions
+# ==============================================================================
+
+msg_info() {
+	_cs_reattach_output
+
+	local msg="$1"
+	[[ -z "$msg" ]] && return
+
+	CS_STEP="$(strip_ansi "$msg")"
+	CS_ERROR_MSG=""
+	_cs_drop_silent_record
+
+	if ! declare -p MSG_INFO_SHOWN &> /dev/null || ! declare -A MSG_INFO_SHOWN &> /dev/null; then
+		declare -gA MSG_INFO_SHOWN=()
+	fi
+
+	local sanitized_key
+	sanitized_key=$(printf '%s' "$msg" | sed 's/\x1b\[[0-9;]*m//g; s/[^a-zA-Z0-9_]/_/g')
+
+	if [[ -n "${MSG_INFO_SHOWN["$sanitized_key"]+x}" ]]; then
+		_MSG_BLOCKS+=("$msg")
+		return
+	fi
+
+	MSG_INFO_SHOWN["$sanitized_key"]=1
+
+	_dev_step_start "$msg"
+	log_msg "[INFO] $msg"
+
+	stop_spinner
+	SPINNER_MSG="$msg"
+	_MSG_BLOCKS+=("$msg")
+
+	if is_verbose_mode || is_alpine; then
+		local HOURGLASS="${TAB}⏳${TAB}"
+		printf "\r\e[2K%s %b" "$HOURGLASS" "${YW}${msg}${CL}" >&2
+
+		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
+			echo -en "\n${YWB}[PAUSE]${CL} Press Enter to continue..." >&2
+			read -r < /dev/tty
+		fi
+
+		return
+	fi
+
+	color_spinner
+	spinner &
+	SPINNER_PID=$!
+	{ echo "$SPINNER_PID" > /tmp/.spinner.pid; } 2> /dev/null || true
+	disown "$SPINNER_PID" 2> /dev/null || true
+
+	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
+		stop_spinner
+		echo -en "\n${YWB}[PAUSE]${CL} Press Enter to continue..." >&2
+		read -r < /dev/tty
+	fi
+}
+
+msg_ok() {
+	_cs_reattach_output
+
+	local msg="$1"
+	[[ -z "$msg" ]] && return
+
+	CS_STEP_DONE="$(strip_ansi "$msg")"
+	CS_STEP=""
+	CS_ERROR_MSG=""
+
+	_cs_drop_silent_record
+	stop_spinner
+
+	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
+
+	clear_line
+	echo -e "$CM${GN}${msg}${CL}$(_dev_step_end "$msg")"
+	log_msg "[OK] $msg"
+
+	local sanitized_key
+	sanitized_key=$(printf '%s' "$msg" | sed 's/\x1b\[[0-9;]*m//g; s/[^a-zA-Z0-9_]/_/g')
+	unset 'MSG_INFO_SHOWN['"$sanitized_key"']' 2> /dev/null || true
+
+	_msg_block_resume
+}
+
+msg_warn() {
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+
+	local msg="$1"
+	echo -e "${BFR:-}${INFO:-ℹ️} ${YWB}${msg}${CL}" >&2
+	log_msg "[WARN] $msg"
+}
+
+msg_error() {
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+
+	local msg="$1"
+
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+
+	echo -e "${BFR:-}${CROSS:-✖️}${RD}${msg}${CL}" >&2
+	log_msg "[ERROR] $msg"
+}
+
+msg_custom() {
+	_cs_reattach_output
+
+	local symbol="${1:-"[*]"}"
+	local color="${2:-"\e[36m"}"
+	local msg="${3:-}"
+
+	[[ -z "$msg" ]] && return
+
+	stop_spinner
+	echo -e "${BFR:-}${TAB:-  }${symbol}${TAB:-  }${color}${msg}${CL:-\e[0m}"
+	log_msg "$msg"
+
+	_msg_block_resume
+}
+
+msg_debug() {
+	if [[ "${var_full_verbose:-0}" == "1" ]]; then
+		[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
+		echo -e "${YWB}[$(date '+%F %T')] [DEBUG]${CL} $*"
+	fi
+}
+
+msg_url() {
+	local icon="$1" service="$2" url="$3"
+
+	if (($# != 3)); then
+		echo "ERROR: Usage: msg_url ICON SERVICE URL" >&2
+		return 1
+	fi
+
+	log_msg "$service: $url"
+
+	if [[ -t 1 ]]; then
+		printf '%b%s%s%b\e]8;;%s\e\\%s\e]8;;\e\\%b\n' \
+			"${BFR:-}" "${TAB:-  }${icon}" "${TAB:-  }" "${BGN:-}${service} " \
+			"$url" "$url" "${CL:-}"
+	else
+		printf '%s%s%s%s: %s\n' "${TAB:-  }" "$icon" "${TAB:-  }" "$service" "$url"
+	fi
+}
+
+msg_separator() {
+	local message="${1:-}"
+	local width line pad
+
+	width=$(tput cols 2> /dev/null)
+	((width > 0)) || width=80
+
+	if [[ -n "$message" ]]; then
+		pad=$((width - ${#message} - 5))
+		((pad < 0)) && pad=0
+		printf -v line '%*s' "$pad" ''
+		printf "%b── %b%s%b ─%s%b\n" "${BFR:-}" "${GN:-}" "$message" "${CL:-}" "${line// /─}" "${CL:-}"
+	else
+		printf -v line '%*s' "$width" ''
+		printf '%b%s\n' "${BFR:-}" "${line// /─}"
+	fi
+}
