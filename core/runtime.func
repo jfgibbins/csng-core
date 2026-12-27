@@ -5,7 +5,6 @@ _CSNG_RUNTIME_LOADED=1
 
 _csng_source_func core/shared/msg.func || return $?
 
-
 header_info() {
   local app="${1:-CSNG}"
   clear 2>/dev/null || true
