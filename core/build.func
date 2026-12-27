@@ -63,7 +63,7 @@ _csng_engine_path() {
 		*/../* | */./*) return 1 ;;
 	esac
 	case "$rel" in
-		core/*.func | pve/*.func) return 0 ;;
+		core/*.func | core/pve/*.func | pve/*.func) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -146,8 +146,8 @@ _csng_source_func core/shared/msg.func || return $?
 _CSNG_LOADED_MODULES+=(core/shared/msg.func)
 _csng_source_func core/runtime.func || return $?
 _CSNG_LOADED_MODULES+=(core/runtime.func)
-_csng_source_func pve/lxc.func || return $?
-_CSNG_LOADED_MODULES+=(pve/lxc.func)
+_csng_source_func core/pve/lxc.func || return $?
+_CSNG_LOADED_MODULES+=(core/pve/lxc.func)
 
 # ── 7. Mark bootstrap complete ─────────────────────────────────────────────────
 # The dispatch guard prevents this entry point from loading twice.
