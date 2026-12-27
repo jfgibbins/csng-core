@@ -1,106 +1,117 @@
 #!/usr/bin/env bash
 
-# This file is sourced by build scripts. Do not mark the bootstrap complete
-# until every required module has loaded successfully.
+# ==============================================================================
+# BUILD.FUNC — ENGINE ENTRY POINT
+# ==============================================================================
+
+# ── 1. Dispatch guard ─────────────────────────────────────────────────────────
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
+
+# ── 2. Default configuration ──────────────────────────────────────────────────
+CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
+CSNG_CORE_URL="${CSNG_CORE_URL%/}"
+export CSNG_CORE_URL
+
+# ==============================================================================
+# ENGINE INITIALIZATION
+# Steps 3 onward — retained for subsequent work.
+# ==============================================================================
 
 # Resolve the engine checkout when this file is sourced from a real path.
 # Process-substitution callers must provide CSNG_CORE_DIR or use the remote URL.
 case "${BASH_SOURCE[0]:-}" in
-  /dev/fd/*|/proc/self/fd/*|"") ;;
-  *)
-    if [[ -z "${CSNG_CORE_DIR:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-      CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)" || return 1
-    fi
-    ;;
+	/dev/fd/* | /proc/self/fd/* | "") ;;
+	*)
+		if [[ -z "${CSNG_CORE_DIR:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+			CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." > /dev/null 2>&1 && pwd -P)" || return 1
+		fi
+		;;
 esac
 
-CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
-CSNG_CORE_URL="${CSNG_CORE_URL%/}"
-export CSNG_CORE_DIR CSNG_CORE_URL
+export CSNG_CORE_DIR
 
 # Engine modules are deliberately restricted to the core and PVE namespaces.
 _csng_engine_path() {
-  local rel="${1:-}"
-  [[ "$rel" != /* && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
-  case "/$rel/" in
-    */../*|*/./*) return 1 ;;
-  esac
-  case "$rel" in
-    core/*.func|pve/*.func) return 0 ;;
-    *) return 1 ;;
-  esac
+	local rel="${1:-}"
+	[[ "$rel" != /* && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
+	case "/$rel/" in
+		*/../* | */./*) return 1 ;;
+	esac
+	case "$rel" in
+		core/*.func | pve/*.func) return 0 ;;
+		*) return 1 ;;
+	esac
 }
 
 _csng_local_path() {
-  local rel="${1:?relative engine path}" candidate
-  _csng_engine_path "$rel" || return 2
-  [[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
-  candidate="${CSNG_CORE_DIR}/$rel"
-  [[ -f "$candidate" ]] || return 1
-  printf '%s\n' "$candidate"
+	local rel="${1:?relative engine path}" candidate
+	_csng_engine_path "$rel" || return 2
+	[[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
+	candidate="${CSNG_CORE_DIR}/$rel"
+	[[ -f "$candidate" ]] || return 1
+	printf '%s\n' "$candidate"
 }
 
 # Keep transport policy in one place so every module gets identical retries.
 _csng_download() {
-  local url="${1:?URL required}" err rc=0
-  if command -v curl >/dev/null 2>&1; then
-    err="$(mktemp)" || return 1
-    curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url" 2>"$err" || rc=$?
-    ((rc == 0)) || cat "$err" >&2
-    rm -f "$err"
-    return "$rc"
-  fi
-  command -v wget >/dev/null 2>&1 || {
-    printf 'CSNG engine: curl or wget is required to load %s\n' "$url" >&2
-    return 127
-  }
-  wget -qO- "$url"
+	local url="${1:?URL required}" err rc=0
+	if command -v curl > /dev/null 2>&1; then
+		err="$(mktemp)" || return 1
+		curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url" 2> "$err" || rc=$?
+		((rc == 0)) || cat "$err" >&2
+		rm -f "$err"
+		return "$rc"
+	fi
+	command -v wget > /dev/null 2>&1 || {
+		printf 'CSNG engine: curl or wget is required to load %s\n' "$url" >&2
+		return 127
+	}
+	wget -qO- "$url"
 }
 
 _csng_fetch_text() {
-  local rel="${1:?relative engine path}" file rc
-  _csng_engine_path "$rel" || {
-    printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
-    return 2
-  }
-  if file="$(_csng_local_path "$rel")"; then
-    cat -- "$file"
-    return
-  else
-    rc=$?
-    ((rc == 1)) || return "$rc"
-  fi
-  _csng_download "${CSNG_CORE_URL}/$rel"
+	local rel="${1:?relative engine path}" file rc
+	_csng_engine_path "$rel" || {
+		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
+		return 2
+	}
+	if file="$(_csng_local_path "$rel")"; then
+		cat -- "$file"
+		return
+	else
+		rc=$?
+		((rc == 1)) || return "$rc"
+	fi
+	_csng_download "${CSNG_CORE_URL}/$rel"
 }
 
 _csng_source_func() {
-  local rel="${1:?relative engine path}" file tmp rc
-  _csng_engine_path "$rel" || {
-    printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
-    return 2
-  }
+	local rel="${1:?relative engine path}" file tmp rc
+	_csng_engine_path "$rel" || {
+		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
+		return 2
+	}
 
-  if file="$(_csng_local_path "$rel")"; then
-    # shellcheck disable=SC1090
-    source "$file"
-    return $?
-  else
-    rc=$?
-    ((rc == 1)) || return "$rc"
-  fi
+	if file="$(_csng_local_path "$rel")"; then
+		# shellcheck disable=SC1090
+		source "$file"
+		return $?
+	else
+		rc=$?
+		((rc == 1)) || return "$rc"
+	fi
 
-  tmp="$(mktemp)" || return 1
-  if ! _csng_download "${CSNG_CORE_URL}/$rel" > "$tmp"; then
-    rm -f -- "$tmp"
-    printf 'CSNG engine: unable to fetch %s\n' "$rel" >&2
-    return 1
-  fi
-  # shellcheck disable=SC1090
-  source "$tmp"
-  rc=$?
-  rm -f -- "$tmp"
-  return "$rc"
+	tmp="$(mktemp)" || return 1
+	if ! _csng_download "${CSNG_CORE_URL}/$rel" > "$tmp"; then
+		rm -f -- "$tmp"
+		printf 'CSNG engine: unable to fetch %s\n' "$rel" >&2
+		return 1
+	fi
+	# shellcheck disable=SC1090
+	source "$tmp"
+	rc=$?
+	rm -f -- "$tmp"
+	return "$rc"
 }
 
 # The bootstrap loads the shared runtime before the platform implementation.
