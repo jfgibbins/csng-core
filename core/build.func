@@ -23,7 +23,7 @@ CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 # This file lives at <engine>/core/build.func, so its parent is the engine root.
 if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
 	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd -P)" || return 1
-	if [[ "${_csng_this_dir##*/}" == "core" && -d "${_csng_this_dir}/../pve" ]]; then
+	if [[ "${_csng_this_dir##*/}" == "core" && -d "${_csng_this_dir}/pve" ]]; then
 		CSNG_CORE_ROOT="$(cd -- "${_csng_this_dir}/.." > /dev/null 2>&1 && pwd -P)" || return 1
 	fi
 	unset _csng_this_dir
