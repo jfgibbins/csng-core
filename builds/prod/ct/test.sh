@@ -1,17 +1,6 @@
 #!/usr/bin/env bash
-
-_csng_test_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd -P)" || exit 1
-_csng_boot="${_csng_test_dir}/../../../core/build.func"
-
-# Load the local engine.
-[[ -f "$_csng_boot" ]] || {
-	printf 'Unable to locate the local CSNG engine: %s\n' "$_csng_boot" >&2
-	exit 1
-}
-# shellcheck disable=SC1090
-source "$_csng_boot" || exit 1
-
-unset _csng_test_dir _csng_boot
+_csng_boot="${CSNG_CORE_ROOT:-$(dirname "${BASH_SOURCE[0]}")/../../../}/core/build.func"
+source "$_csng_boot" 2>/dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func")
 
 # Application definition.
 APP="Debian"
@@ -32,4 +21,4 @@ catch_errors
 start
 build_container
 description
-msg_ok "Completed successfully!\n"
+msg_ok "Completed successfully!\\n"
