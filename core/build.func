@@ -49,8 +49,8 @@ fi
 # ==============================================================================
 # ENGINE INITIALIZATION
 # ==============================================================================
-# Steps 5 onward — retained for subsequent work.
 
+# ── 5. Define engine module loading helpers ────────────────────────────────────
 # Engine modules are deliberately restricted to the core and PVE namespaces.
 _csng_engine_path() {
 	local rel="${1:-}"
@@ -135,6 +135,7 @@ _csng_source_func() {
 	return "$rc"
 }
 
+# ── 6. Load engine modules ────────────────────────────────────────────────────
 # The bootstrap loads the shared runtime before the platform implementation.
 # Keep this order: PVE modules may use runtime helpers during definition.
 _CSNG_LOADED_MODULES=()
@@ -145,9 +146,10 @@ _CSNG_LOADED_MODULES+=(pve/lxc.func)
 
 _CSNG_BUILD_DISPATCHED=1
 
-# ==============================================================================
-# BOOTSTRAP DEBUG SUMMARY
-# ==============================================================================
+# ── 7. Mark bootstrap complete ─────────────────────────────────────────────────
+# The dispatch guard prevents this entry point from loading twice.
+
+# ── 8. Report bootstrap state ──────────────────────────────────────────────────
 # Set CSNG_DEBUG=1 to display the resolved bootstrap state.
 if [[ "${CSNG_DEBUG:-0}" == "1" ]]; then
 	printf '\nCSNG build bootstrap\n'
