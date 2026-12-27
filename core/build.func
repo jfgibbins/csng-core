@@ -12,8 +12,7 @@ _CSNG_DEFAULT_URL="${_CSNG_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibb
 _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 
 # ==============================================================================
-# ENGINE INITIALIZATION
-# Steps 3 onward — retained for subsequent work.
+# ROOT RESOLUTION
 # ==============================================================================
 
 # ── 3. Resolve engine root ────────────────────────────────────────────────────
