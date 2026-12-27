@@ -8,7 +8,7 @@
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 
 # ── 2. Defaults ────────────────────────────────────────────────────────────────
-_CSNG_DEFAULT_URL="${_CSNG_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
+_CSNG_SCRIPTS_DEFAULT_URL="${_CSNG_SCRIPTS_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
 _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 
@@ -18,26 +18,26 @@ CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 
 # ── 3. Resolve engine root ────────────────────────────────────────────────────
 # This file lives at <engine>/core/build.func, so its parent is the engine root.
-if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
 	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)" || return 1
 	if [[ "${_csng_this_dir##*/}" == "core" && -d "${_csng_this_dir}/../pve" ]]; then
-		CSNG_CORE_DIR="$(cd -- "${_csng_this_dir}/.." >/dev/null 2>&1 && pwd -P)" || return 1
+		CSNG_CORE_ROOT="$(cd -- "${_csng_this_dir}/.." >/dev/null 2>&1 && pwd -P)" || return 1
 	fi
 	unset _csng_this_dir
 fi
-[[ -n "${CSNG_CORE_DIR:-}" ]] && export CSNG_CORE_DIR
+[[ -n "${CSNG_CORE_ROOT:-}" ]] && export CSNG_CORE_ROOT
 
 # ── 4. Resolve scripts root ───────────────────────────────────────────────────
 # The scripts root belongs to the invoking repository, not the engine.
-# deploy sets CSNG_ROOT directly; nested script callers can resolve it from
+# deploy sets CSNG_SCRIPTS_ROOT directly; nested script callers can resolve it from
 # their own path by walking up to the repository's scripts/ and stacks/ dirs.
-if [[ -z "${CSNG_ROOT:-}" ]]; then
+if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
 	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
 	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
 		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" >/dev/null 2>&1 && pwd -P)" || return 1
 		while [[ -n "$_csng_dir" && "$_csng_dir" != "/" ]]; do
 			if [[ -d "${_csng_dir}/scripts" && -d "${_csng_dir}/stacks" ]]; then
-				CSNG_ROOT="$_csng_dir"
+				CSNG_SCRIPTS_ROOT="$_csng_dir"
 				break
 			fi
 			_csng_dir="$(cd -- "${_csng_dir}/.." >/dev/null 2>&1 && pwd -P)" || break
@@ -45,7 +45,7 @@ if [[ -z "${CSNG_ROOT:-}" ]]; then
 	fi
 	unset _csng_caller _csng_dir
 fi
-[[ -n "${CSNG_ROOT:-}" ]] && export CSNG_ROOT
+[[ -n "${CSNG_SCRIPTS_ROOT:-}" ]] && export CSNG_SCRIPTS_ROOT
 
 # ==============================================================================
 # ENGINE INITIALIZATION
@@ -68,8 +68,8 @@ _csng_engine_path() {
 _csng_local_path() {
 	local rel="${1:?relative engine path}" candidate
 	_csng_engine_path "$rel" || return 2
-	[[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
-	candidate="${CSNG_CORE_DIR}/$rel"
+	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
+	candidate="${CSNG_CORE_ROOT}/$rel"
 	[[ -f "$candidate" ]] || return 1
 	printf '%s\n' "$candidate"
 }
@@ -155,14 +155,14 @@ _CSNG_BUILD_DISPATCHED=1
 # Set DEBUG_CSNG=1 to display the resolved bootstrap state.
 if [[ "${DEBUG_CSNG:-${CSNG_DEBUG:-0}}" == "1" ]]; then
 	printf '\nCSNG build bootstrap\n'
-	printf '  Engine:\n'
-	printf '    Root:            %s\n' "${CSNG_CORE_DIR:-<unset>}"
+	printf '  Core:\n'
+	printf '    Root:            %s\n' "${CSNG_CORE_ROOT:-<unset>}"
 	printf '    Default URL:     %s\n' "${_CSNG_CORE_DEFAULT_URL:-<unset>}"
 	printf '    URL:             %s\n' "${CSNG_CORE_URL:-<unset>}"
 	printf '  Scripts:\n'
-	printf '    Root:            %s\n' "${CSNG_ROOT:-<unset>}"
-	printf '    Default URL:     %s\n' "${_CSNG_DEFAULT_URL:-<unset>}"
-	printf '    URL:             %s\n' "${CSNG_URL:-<unset>}"
+	printf '    Root:            %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
+	printf '    Default URL:     %s\n' "${_CSNG_SCRIPTS_DEFAULT_URL:-<unset>}"
+	printf '    URL:             %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Loaded modules:\n'
 	for _csng_module in "${_CSNG_LOADED_MODULES[@]}"; do
 		printf '    - %s\n' "$_csng_module"
