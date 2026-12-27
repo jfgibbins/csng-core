@@ -10,6 +10,7 @@
 # ── 2. Defaults ────────────────────────────────────────────────────────────────
 _CSNG_DEFAULT_URL="${_CSNG_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
 _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
+CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 
 # ==============================================================================
 # ROOT RESOLUTION
@@ -136,9 +137,10 @@ _csng_source_func() {
 }
 
 # ── 6. Load engine modules ────────────────────────────────────────────────────
-# The bootstrap loads the shared runtime before the platform implementation.
-# Keep this order: PVE modules may use runtime helpers during definition.
+# Shared message functions are loaded before modules that use them.
 _CSNG_LOADED_MODULES=()
+_csng_source_func core/shared/msg.func || return $?
+_CSNG_LOADED_MODULES+=(core/shared/msg.func)
 _csng_source_func core/runtime.func || return $?
 _CSNG_LOADED_MODULES+=(core/runtime.func)
 _csng_source_func pve/lxc.func || return $?
