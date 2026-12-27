@@ -11,6 +11,7 @@
 _CSNG_SCRIPTS_DEFAULT_URL="${_CSNG_SCRIPTS_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
 _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
+CSNG_SCRIPTS_URL="${CSNG_SCRIPTS_URL:-$_CSNG_SCRIPTS_DEFAULT_URL}"
 
 # ==============================================================================
 # ROOT RESOLUTION
