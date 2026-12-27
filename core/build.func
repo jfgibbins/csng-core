@@ -20,21 +20,29 @@ CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 # ==============================================================================
 
 # ── 3. Resolve engine root ────────────────────────────────────────────────────
-# This file lives at <engine>/core/build.func, so its parent is the engine root.
+# This file lives at <engine>/build.func, so its containing directory is the engine root.
 if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
 	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd -P)" || return 1
-	if [[ "${_csng_this_dir##*/}" == "core" && -d "${_csng_this_dir}/pve" ]]; then
-		CSNG_CORE_ROOT="$(cd -- "${_csng_this_dir}/.." > /dev/null 2>&1 && pwd -P)" || return 1
-	fi
+	[[ "${_csng_this_dir##*/}" == "core" ]] && CSNG_CORE_ROOT="$_csng_this_dir"
 	unset _csng_this_dir
 fi
 [[ -n "${CSNG_CORE_ROOT:-}" ]] && export CSNG_CORE_ROOT
 
 # ── 4. Resolve scripts root ────────────────────────────────────────────────────
-# A local engine checkout is also the local repository root for this build.
-# Preserve an explicitly supplied scripts root; otherwise use the resolved engine root.
-if [[ -z "${CSNG_SCRIPTS_ROOT:-}" && -n "${CSNG_CORE_ROOT:-}" ]]; then
-	CSNG_SCRIPTS_ROOT="$CSNG_CORE_ROOT"
+# The scripts root is the build tier containing the invoking script (builds/<tier>).
+if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
+	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
+	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
+		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" > /dev/null 2>&1 && pwd -P)" || return 1
+		while [[ "$_csng_dir" != "/" ]]; do
+			if [[ "${_csng_dir%/*}" == */builds && -d "$_csng_dir/ct" && -d "$_csng_dir/install" && -d "$_csng_dir/vm" ]]; then
+				CSNG_SCRIPTS_ROOT="$_csng_dir"
+				break
+			fi
+			_csng_dir="$(cd -- "$_csng_dir/.." > /dev/null 2>&1 && pwd -P)" || break
+		done
+	fi
+	unset _csng_caller _csng_dir
 fi
 [[ -n "${CSNG_SCRIPTS_ROOT:-}" ]] && export CSNG_SCRIPTS_ROOT
 
