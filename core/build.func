@@ -11,6 +11,10 @@
 _CSNG_DEFAULT_URL="${_CSNG_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
 _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 
+# ==============================================================================
+# ROOT RESOLUTION
+# ==============================================================================
+
 # ── 3. Resolve engine root ────────────────────────────────────────────────────
 # This file lives at <engine>/core/build.func, so its parent is the engine root.
 if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
@@ -41,6 +45,11 @@ if [[ -z "${CSNG_ROOT:-}" ]]; then
 	unset _csng_caller _csng_dir
 fi
 [[ -n "${CSNG_ROOT:-}" ]] && export CSNG_ROOT
+
+# ==============================================================================
+# ENGINE INITIALIZATION
+# ==============================================================================
+# Steps 5 onward — retained for subsequent work.
 
 # ==============================================================================
 # ENGINE INITIALIZATION
