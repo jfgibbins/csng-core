@@ -42,6 +42,7 @@ start() {
   csng_pve_storage_check "$var_template_storage" vztmpl || return $?
 
   prefix="$(csng_pve_template_name)" || return $?
+  pveam update >/dev/null || { msg_error "Unable to update the Proxmox template catalog"; return 1; }
   catalog="$(pveam available -section system)" || { msg_error "Unable to read the Proxmox template catalog"; return 1; }
   TEMPLATE="$(awk -v prefix="$prefix" '$2 ~ ("^" prefix "([_.-]|$)") {print $2}' <<< "$catalog" | sort -V | tail -n 1)"
   [[ -n "$TEMPLATE" ]] || { msg_error "No Proxmox template found for $prefix"; return 1; }
