@@ -152,8 +152,8 @@ _CSNG_BUILD_DISPATCHED=1
 # The dispatch guard prevents this entry point from loading twice.
 
 # ── 8. Report bootstrap state ──────────────────────────────────────────────────
-# Set CSNG_DEBUG=1 to display the resolved bootstrap state.
-if [[ "${CSNG_DEBUG:-0}" == "1" ]]; then
+# Set DEBUG_CSNG=1 to display the resolved bootstrap state.
+if [[ "${DEBUG_CSNG:-${CSNG_DEBUG:-0}}" == "1" ]]; then
 	printf '\nCSNG build bootstrap\n'
 	printf '  Engine root:       %s\n' "${CSNG_CORE_DIR:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_ROOT:-<unset>}"
