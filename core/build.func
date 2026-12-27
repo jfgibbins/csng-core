@@ -120,39 +120,42 @@ _csng_curl_has_parallel() {
 	((major > 7 || (major == 7 && minor >= 66)))
 }
 
-_csng_prefetch_engine() {
-	[[ -n "${CSNG_CORE_ROOT:-}" ]] && return 0
+_csng_prefetch() {
+	local base="${1%/}" dir="" rel start end fetched=0 total
+	shift
+	(( $# > 0 )) || return 2
 	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
 
-	local base dir="" rel start end
-	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
-		[[ -d "$base" && -w "$base" ]] || continue
-		dir="$(mktemp -d "${base}/csng-engine.XXXXXX" 2>/dev/null)" && break
+	local args=()
+	for rel in "$@"; do
+		[[ "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\\n'* && "$rel" != *$'\\r'* ]] || return 2
+		case "/$rel/" in
+			*/../* | */./*) return 2 ;;
+		esac
+	done
+
+	for rel in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
+		[[ -d "$rel" && -w "$rel" ]] || continue
+		dir="$(mktemp -d "${rel}/csng-prefetch.XXXXXX" 2>/dev/null)" && break
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 1
 
-	local modules=(
-		core/shared/msg.func
-		core/runtime.func
-		core/pve/lxc.func
-	)
-	local args=()
-	for rel in "${modules[@]}"; do
-		mkdir -p "$dir/${rel%/*}" || { rm -rf "$dir"; return 1; }
-		args+=(-o "$dir/$rel" "${CSNG_CORE_URL}/$rel")
+	for rel in "$@"; do
+		mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
+		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
 
+	total=$#
 	start="$(date +%s%3N 2>/dev/null || printf '0')"
 	curl -fsSL --parallel --parallel-immediate --parallel-max 8 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
-	local fetched=0
-	for rel in "${modules[@]}"; do
-		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || rm -f "$dir/$rel"
+	for rel in "$@"; do
+		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || rm -f -- "$dir/$rel"
 	done
-	((fetched > 0)) || { rm -rf "$dir"; return 1; }
+	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
-	_csng_net_log "$fetched/3" "$((end - start))" "engine prefetch"
-	_CSNG_PREFETCH_ROOT="$dir"
+	_csng_net_log "$fetched/$total" "$((end - start))" "prefetch"
+	printf '%s\\n' "$dir"
 }
 
 _csng_fetch_text() {
@@ -203,7 +206,10 @@ _csng_source_func() {
 # ── 6. Load engine modules ────────────────────────────────────────────────────
 # Prefetch only the modules this entry point actually loads; each missing file
 # falls through to the normal local-first resolver and remote download.
-_csng_prefetch_engine || true
+_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" \
+	core/shared/msg.func \
+	core/runtime.func \
+	core/pve/lxc.func)" || _CSNG_PREFETCH_ROOT=""
 
 # Shared message functions are loaded before modules that use them.
 _CSNG_LOADED_MODULES=()
