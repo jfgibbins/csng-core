@@ -1,22 +1,32 @@
 #!/usr/bin/env bash
 
-# CSNG core entry point.
-# Resolve a local Community Scripts core checkout when supplied; otherwise
-# load the shared Proxmox engine remotely. The engine owns lifecycle functions
-# such as header_info, variables, start, and build_container.
-
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 _CSNG_BUILD_DISPATCHED=1
 
-COMMUNITY_SCRIPTS_CORE_URL="${COMMUNITY_SCRIPTS_CORE_URL:-https://raw.githubusercontent.com/community-scripts/core/main}"
-export COMMUNITY_SCRIPTS_CORE_URL
-
-_csng_engine="${COMMUNITY_SCRIPTS_CORE_DIR:-}/core/build.func"
-
-if [[ -n "${COMMUNITY_SCRIPTS_CORE_DIR:-}" && -f "$_csng_engine" ]]; then
-	source "$_csng_engine"
-else
-	source <(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL}/core/build.func") || return $?
+_csng_core_dir="${CSNG_CORE_DIR:-}"
+if [[ -z "$_csng_core_dir" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  _csng_core_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
 fi
+CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
+CSNG_CORE_DIR="$_csng_core_dir"
+export CSNG_CORE_URL CSNG_CORE_DIR
 
-unset _csng_engine
+csng_source() {
+  local path="${1:?module path required}" file
+  if [[ -n "$CSNG_CORE_DIR" && -f "$CSNG_CORE_DIR/$path" ]]; then
+    source "$CSNG_CORE_DIR/$path"
+    return
+  fi
+  command -v curl >/dev/null 2>&1 || {
+    printf 'CSNG engine: curl is required to load %s\n' "$path" >&2
+    return 127
+  }
+  source <(curl -fsSL "$CSNG_CORE_URL/$path") || {
+    printf 'CSNG engine: unable to load %s\n' "$path" >&2
+    return 1
+  }
+}
+
+csng_source core/runtime.func || return $?
+csng_source pve/lxc.func || return $?
+unset _csng_core_dir
