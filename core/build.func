@@ -75,4 +75,3 @@ _csng_source_func() {
 _csng_source_func core/runtime.func || return $?
 _csng_source_func pve/lxc.func || return $?
 
-unset -f _csng_local_path
