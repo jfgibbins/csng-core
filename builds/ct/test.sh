@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 
-_csng_core_root="${CSNG_CORE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." >/dev/null 2>&1 && pwd -P)}"
-if [[ -f "${_csng_core_root}/core/build.func" ]]; then
+_csng_core_root="${CSNG_CORE_DIR:-}"
+if [[ -z "$_csng_core_root" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+	_csng_core_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." >/dev/null 2>&1 && pwd -P)"
+fi
+if [[ -n "$_csng_core_root" && -f "${_csng_core_root}/core/build.func" ]]; then
 	CSNG_CORE_DIR="$_csng_core_root"
 else
 	_csng_core_tmp="$(mktemp -d)" || exit 1
