@@ -12,6 +12,19 @@ source "$_csng_boot" || {
 }
 unset _csng_test_dir _csng_boot
 
+# Fail before running an application when the engine API is incomplete.
+_csng_required_functions=(header_info variables color catch_errors start build_container description msg_ok)
+_csng_missing_functions=()
+for _csng_function in "${_csng_required_functions[@]}"; do
+	declare -F "$_csng_function" > /dev/null || _csng_missing_functions+=("$_csng_function")
+done
+if (("${#_csng_missing_functions[@]}" > 0)); then
+	printf 'CSNG engine API is incomplete; missing functions:\\n' >&2
+	printf '  - %s\\n' "${_csng_missing_functions[@]}" >&2
+	exit 127
+fi
+unset _csng_required_functions _csng_missing_functions _csng_function
+
 # Application definition
 APP="Debian"
 
