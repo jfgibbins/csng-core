@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_PVE_LXC_LOADED:-}" ]] && return 0
+_CSNG_PVE_LXC_LOADED=1
+
+csng_pve_require() {
+  command -v pct >/dev/null 2>&1 || { msg_error "pct is unavailable; run this build on a Proxmox VE host"; return 1; }
+  command -v pveam >/dev/null 2>&1 || { msg_error "pveam is unavailable; run this build on a Proxmox VE host"; return 1; }
+  [[ "$(id -u)" -eq 0 ]] || { msg_error "Container creation requires root"; return 1; }
+}
+
+csng_pve_template() {
+  local template match
+  case "$var_os" in
+    debian) template="debian-$var_version-standard" ;;
+    ubuntu) template="ubuntu-$var_version-standard" ;;
+    alpine) template="alpine-$var_version-default" ;;
+    *) msg_error "Unsupported LXC operating system: $var_os"; return 1 ;;
+  esac
+  pveam update >/dev/null
+  match="$(pveam available --section system | awk -v prefix="$template" '$2 ~ ("^" prefix) {print $2}' | sort -V | tail -n1)"
+  [[ -n "$match" ]] || { msg_error "No Proxmox template found for $template"; return 1; }
+  printf '%s' "$match"
+}
+
+start() {
+  csng_pve_require || return $?
+  CTID="${var_ctid:-$(pvesh get /cluster/nextid)}"
+  [[ "$CTID" =~ ^[0-9]+$ ]] || { msg_error "Invalid container ID: $CTID"; return 1; }
+  pct status "$CTID" >/dev/null 2>&1 && { msg_error "Container $CTID already exists"; return 1; }
+  TEMPLATE="$(csng_pve_template)" || return $?
+  export CTID TEMPLATE
+  msg_ok "Reserved container ID $CTID"
+  msg_ok "Selected template $TEMPLATE"
+}
+
+build_container() {
+  local template_store template_file rootfs
+  template_store="${var_template_storage:-${var_storage:-local}}"
+  template_file="$template_store:vztmpl/$TEMPLATE"
+  pveam download "$template_store" "$TEMPLATE" >/dev/null
+  rootfs="${var_rootfs:-${var_storage:-local}-lvm}"
+  msg_info "Creating container $CTID"
+  pct create "$CTID" "$template_file" \
+    --hostname "${var_hostname:-$NSAPP}" \
+    --cores "$var_cpu" --memory "$var_ram" \
+    --rootfs "$rootfs:$var_disk" \
+    --unprivileged "$var_unprivileged" \
+    --net0 "name=eth0,bridge=$var_bridge,ip=dhcp" \
+    --onboot 1 --tags "$var_tags" \
+    --features nesting=1 >/dev/null
+  pct start "$CTID"
+  msg_ok "Container $CTID created and started"
+}
