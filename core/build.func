@@ -137,7 +137,30 @@ _csng_source_func() {
 
 # The bootstrap loads the shared runtime before the platform implementation.
 # Keep this order: PVE modules may use runtime helpers during definition.
+_CSNG_LOADED_MODULES=()
 _csng_source_func core/runtime.func || return $?
+_CSNG_LOADED_MODULES+=(core/runtime.func)
 _csng_source_func pve/lxc.func || return $?
+_CSNG_LOADED_MODULES+=(pve/lxc.func)
 
 _CSNG_BUILD_DISPATCHED=1
+
+# ==============================================================================
+# BOOTSTRAP DEBUG SUMMARY
+# ==============================================================================
+# Set CSNG_DEBUG=1 to display the resolved bootstrap state.
+if [[ "${CSNG_DEBUG:-0}" == "1" ]]; then
+	printf '\nCSNG build bootstrap\n'
+	printf '  Engine root:       %s\n' "${CSNG_CORE_DIR:-<unset>}"
+	printf '  Scripts root:      %s\n' "${CSNG_ROOT:-<unset>}"
+	printf '  Scripts default:   %s\n' "${_CSNG_DEFAULT_URL:-<unset>}"
+	printf '  Engine default:    %s\n' "${_CSNG_CORE_DEFAULT_URL:-<unset>}"
+	printf '  Scripts URL:       %s\n' "${CSNG_URL:-<unset>}"
+	printf '  Engine URL:        %s\n' "${CSNG_CORE_URL:-<unset>}"
+	printf '  Loaded modules:\n'
+	for _csng_module in "${_CSNG_LOADED_MODULES[@]}"; do
+		printf '    - %s\n' "$_csng_module"
+	done
+	printf '  Bootstrap:         complete\n\n'
+	unset _csng_module
+fi
