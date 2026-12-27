@@ -16,18 +16,36 @@ _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.
 # Steps 3 onward — retained for subsequent work.
 # ==============================================================================
 
-# Resolve the engine checkout when this file is sourced from a real path.
-# Process-substitution callers must provide CSNG_CORE_DIR or use the remote URL.
-case "${BASH_SOURCE[0]:-}" in
-	/dev/fd/* | /proc/self/fd/* | "") ;;
-	*)
-		if [[ -z "${CSNG_CORE_DIR:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-			CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." > /dev/null 2>&1 && pwd -P)" || return 1
-		fi
-		;;
-esac
+# ── 3. Resolve engine root ────────────────────────────────────────────────────
+# This file lives at <engine>/core/build.func, so its parent is the engine root.
+if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)" || return 1
+	if [[ "${_csng_this_dir##*/}" == "core" && -d "${_csng_this_dir}/../pve" ]]; then
+		CSNG_CORE_DIR="$(cd -- "${_csng_this_dir}/.." >/dev/null 2>&1 && pwd -P)" || return 1
+	fi
+	unset _csng_this_dir
+fi
+[[ -n "${CSNG_CORE_DIR:-}" ]] && export CSNG_CORE_DIR
 
-export CSNG_CORE_DIR
+# ── 4. Resolve scripts root ───────────────────────────────────────────────────
+# The scripts root belongs to the invoking repository, not the engine.
+# deploy sets CSNG_ROOT directly; nested script callers can resolve it from
+# their own path by walking up to the repository's scripts/ and stacks/ dirs.
+if [[ -z "${CSNG_ROOT:-}" ]]; then
+	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
+	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
+		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" >/dev/null 2>&1 && pwd -P)" || return 1
+		while [[ -n "$_csng_dir" && "$_csng_dir" != "/" ]]; do
+			if [[ -d "${_csng_dir}/scripts" && -d "${_csng_dir}/stacks" ]]; then
+				CSNG_ROOT="$_csng_dir"
+				break
+			fi
+			_csng_dir="$(cd -- "${_csng_dir}/.." >/dev/null 2>&1 && pwd -P)" || break
+		done
+	fi
+	unset _csng_caller _csng_dir
+fi
+[[ -n "${CSNG_ROOT:-}" ]] && export CSNG_ROOT
 
 # Engine modules are deliberately restricted to the core and PVE namespaces.
 _csng_engine_path() {
