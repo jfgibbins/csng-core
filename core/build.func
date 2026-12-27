@@ -84,7 +84,7 @@ _CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeou
 
 _csng_net_log() {
 	[[ ",${dev_mode:-}," == *,net,* ]] || return 0
-	printf '  [net] %-3s %8s ms  %s\n' "$1" "$2" "$3" >&2
+	printf '  [net] %-16s %8s ms  %s\n' "$1" "$2" "$3" >&2
 }
 
 _csng_download() {
@@ -95,7 +95,7 @@ _csng_download() {
 		metrics="$(curl -fsSL "${_CSNG_CURL_RETRY[@]}" -o "$body" -w '%{http_code} %{time_total}' "$url" 2>"$err")" || rc=$?
 		read -r code elapsed <<< "$metrics"
 		if ((rc == 0)); then
-			_csng_net_log "$code" "$(awk -v t="${elapsed:-0}" 'BEGIN { printf "%.0f", t * 1000 }')" "$url"
+			_csng_net_log "HTTP $code" "$(awk -v t="${elapsed:-0}" 'BEGIN { printf "%.0f", t * 1000 }')" "$url"
 			cat -- "$body"
 		else
 			cat "$err" >&2
@@ -156,7 +156,7 @@ _csng_prefetch() {
 	done
 	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
-	_csng_net_log "$fetched/$total" "$((end - start))" "prefetch"
+	_csng_net_log "files $fetched/$total" "$((end - start))" "prefetch"
 	printf '%s\n' "$dir"
 }
 
