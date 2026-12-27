@@ -8,7 +8,12 @@ _csng_source_func core/shared/msg.func || return $?
 header_info() {
   local app="${1:-CSNG}"
   clear 2>/dev/null || true
-  printf '\n  CSNG\n  %s\n\n' "$app"
+  if command -v figlet >/dev/null 2>&1; then
+    figlet -w "${COLUMNS:-100}" "CSNG"
+  else
+    printf '\n  CSNG\n'
+  fi
+  printf '  %s\n\n' "$app"
 }
 
 variables() {
