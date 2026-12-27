@@ -3,47 +3,48 @@
 [[ -n "${_CSNG_RUNTIME_LOADED:-}" ]] && return 0
 _CSNG_RUNTIME_LOADED=1
 
-_csng_source_func core/shared/msg.func || return $?
+#  fucking garbage
+# _csng_source_func core/shared/msg.func || return $?
 
-header_info() {
-  local app="${1:-CSNG}"
-  clear 2>/dev/null || true
-  if command -v figlet >/dev/null 2>&1; then
-    figlet -w "${COLUMNS:-100}" "CSNG"
-  else
-    printf '\n  CSNG\n'
-  fi
-  printf '  %s\n\n' "$app"
-}
+# header_info() {
+#   local app="${1:-CSNG}"
+#   clear 2>/dev/null || true
+#   if command -v figlet >/dev/null 2>&1; then
+#     figlet -w "${COLUMNS:-100}" "CSNG"
+#   else
+#     printf '\n  CSNG\n'
+#   fi
+#   printf '  %s\n\n' "$app"
+# }
 
-variables() {
-  : "${APP:?APP must be set by the build script}"
-  NSAPP="${APP,,}"
-  NSAPP="${NSAPP// /-}"
-  var_hostname="${var_hostname:-$NSAPP}"
-  var_cpu="${var_cpu:-1}"
-  var_ram="${var_ram:-512}"
-  var_disk="${var_disk:-2}"
-  var_os="${var_os:-debian}"
-  var_version="${var_version:-13}"
-  var_unprivileged="${var_unprivileged:-1}"
-  var_tags="${var_tags:-os}"
-  var_bridge="${var_bridge:-vmbr0}"
-  var_ctid="${var_ctid:-}"
-  var_storage="${var_storage:-}"
-  var_template_storage="${var_template_storage:-}"
-  BUILD_LOG="${BUILD_LOG:-/var/log/csng-${NSAPP}.log}"
-  export NSAPP
-}
+# variables() {
+#   : "${APP:?APP must be set by the build script}"
+#   NSAPP="${APP,,}"
+#   NSAPP="${NSAPP// /-}"
+#   var_hostname="${var_hostname:-$NSAPP}"
+#   var_cpu="${var_cpu:-1}"
+#   var_ram="${var_ram:-512}"
+#   var_disk="${var_disk:-2}"
+#   var_os="${var_os:-debian}"
+#   var_version="${var_version:-13}"
+#   var_unprivileged="${var_unprivileged:-1}"
+#   var_tags="${var_tags:-os}"
+#   var_bridge="${var_bridge:-vmbr0}"
+#   var_ctid="${var_ctid:-}"
+#   var_storage="${var_storage:-}"
+#   var_template_storage="${var_template_storage:-}"
+#   BUILD_LOG="${BUILD_LOG:-/var/log/csng-${NSAPP}.log}"
+#   export NSAPP
+# }
 
-catch_errors() {
-  formatting
-  icons
-  set -Ee
-  trap 'rc=$?; printf "\\nCSNG: command failed (exit %s) at %s:%s: %s\\n" "$rc" "${BASH_SOURCE[1]:-unknown}" "$LINENO" "$BASH_COMMAND" >&2; exit "$rc"' ERR
-}
+# catch_errors() {
+#   formatting
+#   icons
+#   set -Ee
+#   trap 'rc=$?; printf "\\nCSNG: command failed (exit %s) at %s:%s: %s\\n" "$rc" "${BASH_SOURCE[1]:-unknown}" "$LINENO" "$BASH_COMMAND" >&2; exit "$rc"' ERR
+# }
 
-description() {
-  [[ -n "${var_description:-}" ]] || return 0
-  pct set "$CTID" --description "$var_description"
-}
+# description() {
+#   [[ -n "${var_description:-}" ]] || return 0
+#   pct set "$CTID" --description "$var_description"
+# }
