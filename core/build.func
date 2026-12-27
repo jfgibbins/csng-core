@@ -51,7 +51,7 @@ fi
 # ==============================================================================
 
 # ── 5. Define engine module loading helpers ────────────────────────────────────
-# Engine modules are deliberately restricted to the core and PVE namespaces.
+# Engine modules are restricted to .func files under core/.
 _csng_engine_path() {
 	local rel="${1:-}"
 	[[ "$rel" != /* && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
@@ -59,7 +59,7 @@ _csng_engine_path() {
 		*/../* | */./*) return 1 ;;
 	esac
 	case "$rel" in
-		core/*.func | core/pve/*.func | pve/*.func) return 0 ;;
+		core/*.func) return 0 ;;
 		*) return 1 ;;
 	esac
 }
