@@ -30,23 +30,11 @@ if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[
 fi
 [[ -n "${CSNG_CORE_ROOT:-}" ]] && export CSNG_CORE_ROOT
 
-# ── 4. Resolve scripts root ───────────────────────────────────────────────────
-# The scripts root belongs to the invoking repository, not the engine.
-# deploy sets CSNG_SCRIPTS_ROOT directly; nested script callers can resolve it from
-# their own path by walking up to the repository's scripts/ and stacks/ dirs.
-if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
-	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
-	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
-		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" > /dev/null 2>&1 && pwd -P)" || return 1
-		while [[ -n "$_csng_dir" && "$_csng_dir" != "/" ]]; do
-			if [[ -d "${_csng_dir}/scripts" && -d "${_csng_dir}/stacks" ]]; then
-				CSNG_SCRIPTS_ROOT="$_csng_dir"
-				break
-			fi
-			_csng_dir="$(cd -- "${_csng_dir}/.." > /dev/null 2>&1 && pwd -P)" || break
-		done
-	fi
-	unset _csng_caller _csng_dir
+# ── 4. Resolve scripts root ────────────────────────────────────────────────────
+# A local engine checkout is also the local repository root for this build.
+# Preserve an explicitly supplied scripts root; otherwise use the resolved engine root.
+if [[ -z "${CSNG_SCRIPTS_ROOT:-}" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+	CSNG_SCRIPTS_ROOT="$CSNG_CORE_ROOT"
 fi
 [[ -n "${CSNG_SCRIPTS_ROOT:-}" ]] && export CSNG_SCRIPTS_ROOT
 
