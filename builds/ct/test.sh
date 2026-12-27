@@ -1,7 +1,25 @@
 #!/usr/bin/env bash
 
-_cs_boot="${COMMUNITY_SCRIPTS_CORE_DIR:-$(dirname "${BASH_SOURCE[0]}")/../../core}/core/build.func"
-source "$_cs_boot" 2>/dev/null || source <(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL:-https://raw.githubusercontent.com/community-scripts/core/main}/core/build.func")
+_csng_core_root="${CSNG_CORE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." >/dev/null 2>&1 && pwd -P)}"
+if [[ -f "${_csng_core_root}/core/build.func" ]]; then
+	CSNG_CORE_DIR="$_csng_core_root"
+else
+	_csng_core_tmp="$(mktemp -d)" || exit 1
+	CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
+	for _csng_file in core/build.func core/runtime.func core/shared/msg.func pve/lxc.func; do
+		mkdir -p "${_csng_core_tmp}/$(dirname -- "$_csng_file")"
+		curl -fsSL "${CSNG_CORE_URL}/${_csng_file}" -o "${_csng_core_tmp}/${_csng_file}" || {
+			rm -rf -- "$_csng_core_tmp"
+			printf 'CSNG core: unable to download %s\n' "$_csng_file" >&2
+			exit 1
+		}
+	done
+	CSNG_CORE_DIR="$_csng_core_tmp"
+	trap 'rm -rf -- "$_csng_core_tmp"' EXIT
+fi
+export CSNG_CORE_DIR CSNG_CORE_URL
+source "${CSNG_CORE_DIR}/core/build.func" || exit $?
+unset _csng_core_root _csng_core_tmp _csng_file
 # Application definition
 APP="Debian"
 
