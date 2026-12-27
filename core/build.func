@@ -206,21 +206,21 @@ _csng_source_func() {
 }
 
 # ── 6. Load engine modules ────────────────────────────────────────────────────
-# Prefetch only the modules this entry point actually loads; each missing file
-# falls through to the normal local-first resolver and remote download.
-_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" \
-	core/shared/msg.func \
-	core/runtime.func \
-	core/pve/lxc.func)" || _CSNG_PREFETCH_ROOT=""
+# Keep the module list in load order; the same list drives prefetch and sourcing.
+_CSNG_ENGINE_MODULES=(
+	core/shared/msg.func
+	core/runtime.func
+	core/pve/lxc.func
+)
 
-# Shared message functions are loaded before modules that use them.
+_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
+
 _CSNG_LOADED_MODULES=()
-_csng_source_func core/shared/msg.func || return $?
-_CSNG_LOADED_MODULES+=(core/shared/msg.func)
-_csng_source_func core/runtime.func || return $?
-_CSNG_LOADED_MODULES+=(core/runtime.func)
-_csng_source_func core/pve/lxc.func || return $?
-_CSNG_LOADED_MODULES+=(core/pve/lxc.func)
+for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
+	_csng_source_func "$_csng_module" || return $?
+	_CSNG_LOADED_MODULES+=("$_csng_module")
+done
+unset _csng_module
 
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
 	rm -rf -- "$_CSNG_PREFETCH_ROOT"
