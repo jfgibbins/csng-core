@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-[[ -n "\${_CSNG_PVE_LXC_LOADED:-}" ]] && return 0
+[[ -n "${_CSNG_PVE_LXC_LOADED:-}" ]] && return 0
 _CSNG_PVE_LXC_LOADED=1
 
 csng_pve_require() {
@@ -12,18 +12,18 @@ csng_pve_require() {
 }
 
 csng_pve_template_name() {
-  local os="\${var_os%%_*}" version="\${var_version:-}"
+  local os="${var_os%%_*}" version="${var_version:-}"
   case "$os" in
-    debian|ubuntu) printf '%s' "\${os}-\${version}-standard" ;;
-    alpine) printf '%s' "\${os}-\${version}-default" ;;
-    *) msg_error "Unsupported LXC operating system: \${var_os}"; return 1 ;;
+    debian|ubuntu) printf '%s' "${os}-${version}-standard" ;;
+    alpine) printf '%s' "${os}-${version}-default" ;;
+    *) msg_error "Unsupported LXC operating system: ${var_os}"; return 1 ;;
   esac
 }
 
 csng_pve_storage_check() {
   local storage="$1" content="$2"
   pvesm status --storage "$storage" >/dev/null 2>&1 || { msg_error "Proxmox storage is unavailable: $storage"; return 1; }
-  pvesm config "$storage" 2>/dev/null | grep -Eq "(^|[,[:space:]])\${content}([,[:space:]]|$)" || {
+  pvesm config "$storage" 2>/dev/null | grep -Eq "(^|[,[:space:]])${content}([,[:space:]]|$)" || {
     msg_error "Storage $storage does not provide $content content"
     return 1
   }
@@ -32,12 +32,12 @@ csng_pve_storage_check() {
 start() {
   local prefix catalog
   csng_pve_require || return $?
-  CTID="\${var_ctid:-$(pvesh get /cluster/nextid)}"
+  CTID="${var_ctid:-$(pvesh get /cluster/nextid)}"
   [[ "$CTID" =~ ^[0-9]+$ ]] || { msg_error "Invalid container ID: $CTID"; return 1; }
   [[ ! -e "/etc/pve/lxc/$CTID.conf" ]] || { msg_error "Container $CTID already exists"; return 1; }
 
-  var_container_storage="\${var_container_storage:-\${var_storage:-guest-lxc}}"
-  var_template_storage="\${var_template_storage:-images}"
+  var_container_storage="${var_container_storage:-${var_storage:-guest-lxc}}"
+  var_template_storage="${var_template_storage:-images}"
   csng_pve_storage_check "$var_container_storage" rootdir || return $?
   csng_pve_storage_check "$var_template_storage" vztmpl || return $?
 
@@ -57,48 +57,48 @@ build_container() {
   local ipv6_method
   local -a args=()
 
-  CTID="\${CTID:-\${var_ctid:-}}"
-  [[ -n "$CTID" && -n "\${TEMPLATE:-}" ]] || { msg_error "start must select a container ID and template before build_container"; return 1; }
+  CTID="${CTID:-${var_ctid:-}}"
+  [[ -n "$CTID" && -n "${TEMPLATE:-}" ]] || { msg_error "start must select a container ID and template before build_container"; return 1; }
 
-  template_file="\${var_template_storage}:vztmpl/\${TEMPLATE}"
-  rootfs="\${var_container_storage}:\${var_disk}"
+  template_file="${var_template_storage}:vztmpl/${TEMPLATE}"
+  rootfs="${var_container_storage}:${var_disk}"
   if ! pveam list "$var_template_storage" 2>/dev/null | awk -v file="vztmpl/$TEMPLATE" '$1 == file {found=1} END {exit !found}'; then
     msg_info "Downloading template $TEMPLATE"
     pveam download "$var_template_storage" "$TEMPLATE" || return $?
   fi
 
-  netif="\${var_netif:-eth0}"
-  bridge="\${var_brg:-\${var_bridge:-vmbr0}}"
-  address="\${var_net:-dhcp}"
-  gateway="\${var_gateway:-}"
-  vlan="\${var_vlan:-}"
+  netif="${var_netif:-eth0}"
+  bridge="${var_brg:-${var_bridge:-vmbr0}}"
+  address="${var_net:-dhcp}"
+  gateway="${var_gateway:-}"
+  vlan="${var_vlan:-}"
   net0="name=$netif,bridge=$bridge,ip=$address"
   [[ -n "$gateway" ]] && net0+=",gw=$gateway"
   [[ -n "$vlan" ]] && net0+=",tag=$vlan"
 
-  ipv6_method="\${var_ipv6_method:-none}"
+  ipv6_method="${var_ipv6_method:-none}"
   IPV6_METHOD="$ipv6_method"
   case "$ipv6_method" in
     disable|disabled|none) net0+=",ip6=manual" ;;
-    *) [[ -n "\${var_ip6:-}" ]] && net0+=",ip6=$var_ip6" ;;
+    *) [[ -n "${var_ip6:-}" ]] && net0+=",ip6=$var_ip6" ;;
   esac
   export IPV6_METHOD
 
   args=( "$CTID" "$template_file"
-    --hostname "\${var_hostname:-$NSAPP}"
+    --hostname "${var_hostname:-$NSAPP}"
     --cores "$var_cpu" --memory "$var_ram"
     --rootfs "$rootfs"
     --unprivileged "$var_unprivileged"
     --net0 "$net0"
-    --onboot "\${var_onboot:-1}"
-    --tags "\${var_tags:-os}"
+    --onboot "${var_onboot:-1}"
+    --tags "${var_tags:-os}"
   )
-  [[ -n "\${var_swap:-}" ]] && args+=(--swap "$var_swap")
-  [[ -n "\${var_features:-}" ]] && args+=(--features "$var_features")
-  [[ -n "\${var_description:-}" ]] && args+=(--description "$var_description")
+  [[ -n "${var_swap:-}" ]] && args+=(--swap "$var_swap")
+  [[ -n "${var_features:-}" ]] && args+=(--features "$var_features")
+  [[ -n "${var_description:-}" ]] && args+=(--description "$var_description")
 
   msg_info "Creating container $CTID"
-  pct create "\${args[@]}" || return $?
+  pct create "${args[@]}" || return $?
   pct start "$CTID" || return $?
   msg_ok "Container $CTID created and started"
 }
