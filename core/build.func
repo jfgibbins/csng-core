@@ -67,11 +67,12 @@ _csng_engine_path() {
 _csng_local_path() {
 	local rel="${1:?relative engine path}" candidate
 	_csng_engine_path "$rel" || return 2
-	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
-	candidate="${CSNG_CORE_ROOT}/$rel"
-	if [[ -f "$candidate" ]]; then
-		printf '%s\n' "$candidate"
-		return 0
+	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
+		candidate="${CSNG_CORE_ROOT}/$rel"
+		if [[ -f "$candidate" ]]; then
+			printf '%s\n' "$candidate"
+			return 0
+		fi
 	fi
 	candidate="${_CSNG_PREFETCH_ROOT:-}/$rel"
 	[[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$candidate" ]] || return 1
