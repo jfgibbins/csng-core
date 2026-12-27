@@ -25,6 +25,17 @@ if (("${#_csng_missing_functions[@]}" > 0)); then
 fi
 unset _csng_required_functions _csng_missing_functions _csng_function
 
+# This standalone engine test is outside the scripts checkout. Require its
+# independently selected local scripts root instead of silently using URLs.
+if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
+	printf 'CSNG_SCRIPTS_ROOT is unset; select the local csng scripts checkout.\\n' >&2
+	exit 2
+fi
+if [[ ! -d "${CSNG_SCRIPTS_ROOT}/scripts" || ! -d "${CSNG_SCRIPTS_ROOT}/stacks" ]]; then
+	printf 'CSNG_SCRIPTS_ROOT is not a csng checkout (expected scripts/ and stacks/): %s\\n' "${CSNG_SCRIPTS_ROOT}" >&2
+	exit 2
+fi
+
 # Application definition
 APP="Debian"
 
