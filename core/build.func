@@ -3,100 +3,71 @@
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 _CSNG_BUILD_DISPATCHED=1
 
-_CSNG_CORE_DEFAULT_URL="https://raw.githubusercontent.com/jfgibbins/csng-core/main"
-_CSNG_SCRIPTS_DEFAULT_URL="https://raw.githubusercontent.com/jfgibbins/csng/main"
-
-# Resolve the engine from this file when sourced locally.
+# Resolve this checkout from the entry file; callers may override it.
 if [[ -z "${CSNG_CORE_DIR:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-  _csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)"
-  CSNG_CORE_DIR="$_csng_this_dir"
-  unset _csng_this_dir
+  CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd -P)"
 fi
 
-# Resolve the invoking scripts checkout independently of the engine checkout.
-if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
-  _csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[1]:-}}"
-  if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
-    _csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" >/dev/null 2>&1 && pwd -P)"
-    while [[ -n "$_csng_dir" && "$_csng_dir" != "/" ]]; do
-      if [[ -d "$_csng_dir/scripts/ct" && -d "$_csng_dir/scripts/vm" ]]; then
-        CSNG_SCRIPTS_ROOT="$_csng_dir"
-        break
-      fi
-      if [[ -d "$_csng_dir/builds/ct" ]]; then
-        CSNG_SCRIPTS_ROOT="$_csng_dir"
-        break
-      fi
-      _csng_dir="$(cd -- "$_csng_dir/.." >/dev/null 2>&1 && pwd -P)"
-    done
+CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
+export CSNG_CORE_DIR CSNG_CORE_URL
+
+# Fetch engine modules from the local checkout first, then the configured
+# engine source. Keep retry policy here so every module uses the same transport.
+_csng_download() {
+  local url="${1:?URL required}" err rc=0
+  if command -v curl >/dev/null 2>&1; then
+    err="$(mktemp)" || return 1
+    curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url" 2>"$err" || rc=$?
+    ((rc == 0)) || cat "$err" >&2
+    rm -f "$err"
+    return "$rc"
   fi
-  unset _csng_caller _csng_dir
-fi
-
-CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
-CSNG_SCRIPTS_URL="${CSNG_SCRIPTS_URL:-$_CSNG_SCRIPTS_DEFAULT_URL}"
-export CSNG_CORE_DIR CSNG_CORE_URL CSNG_SCRIPTS_ROOT CSNG_SCRIPTS_URL
-
-_csng_is_engine_path() {
-  case "${1:-}" in
-    core/*|pve/*|lxc/*|host/*|api/*|lib/*|ui/*|vm/*|incus/*) return 0 ;;
-    *) return 1 ;;
-  esac
+  command -v wget >/dev/null 2>&1 || {
+    printf 'CSNG engine: curl or wget is required to load %s\n' "$url" >&2
+    return 127
+  }
+  wget -qO- "$url"
 }
 
 _csng_local_path() {
-  local rel="${1:?relative path}" candidate
-  if _csng_is_engine_path "$rel"; then
-    [[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
-    candidate="$CSNG_CORE_DIR/$rel"
-  else
-    [[ -n "${CSNG_SCRIPTS_ROOT:-}" ]] || return 1
-    candidate="$CSNG_SCRIPTS_ROOT/$rel"
-  fi
+  local rel="${1:?relative engine path}" candidate
+  [[ -n "${CSNG_CORE_DIR:-}" ]] || return 1
+  candidate="${CSNG_CORE_DIR}/${rel#./}"
   [[ -f "$candidate" ]] || return 1
   printf '%s\n' "$candidate"
 }
 
-_csng_remote_url() {
-  local rel="${1:?relative path}"
-  if _csng_is_engine_path "$rel"; then
-    printf '%s/%s\n' "$CSNG_CORE_URL" "$rel"
-  else
-    printf '%s/%s\n' "$CSNG_SCRIPTS_URL" "$rel"
-  fi
-}
-
-_csng_download() {
-  local url="${1:?url}"
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url"
-  else
-    wget -qO- "$url"
-  fi
-}
-
 _csng_fetch_text() {
-  local rel="${1:?relative path}" file
+  local rel="${1:?relative engine path}" file
   if file="$(_csng_local_path "$rel")"; then
     cat "$file"
   else
-    _csng_download "$(_csng_remote_url "$rel")"
+    _csng_download "${CSNG_CORE_URL}/${rel#./}"
   fi
 }
 
 _csng_source_func() {
-  local rel="${1:?relative path}" file
+  local rel="${1:?relative engine path}" file tmp rc
   if file="$(_csng_local_path "$rel")"; then
     # shellcheck disable=SC1090
     source "$file"
-  else
-    # shellcheck disable=SC1090
-    source <(_csng_download "$(_csng_remote_url "$rel")")
+    return $?
   fi
+
+  tmp="$(mktemp)" || return 1
+  if ! _csng_download "${CSNG_CORE_URL}/${rel#./}" > "$tmp"; then
+    rm -f "$tmp"
+    printf 'CSNG engine: unable to load %s\n' "$rel" >&2
+    return 1
+  fi
+  # shellcheck disable=SC1090
+  source "$tmp"
+  rc=$?
+  rm -f "$tmp"
+  return "$rc"
 }
 
-# Source-origin detection is optional and never couples the two repositories.
 _csng_source_func core/runtime.func || return $?
 _csng_source_func pve/lxc.func || return $?
 
-unset _CSNG_CORE_DEFAULT_URL _CSNG_SCRIPTS_DEFAULT_URL
+unset -f _csng_local_path
