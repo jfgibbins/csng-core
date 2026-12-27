@@ -14,7 +14,7 @@ else
     printf 'Unable to download the CSNG build engine.\n' >&2
     exit 1
   fi
-  source "$_csng_boot_tmp"
+  source <(cat "$_csng_boot_tmp")
   _csng_boot_rc=$?
   rm -f "$_csng_boot_tmp"
   (( _csng_boot_rc == 0 )) || exit "$_csng_boot_rc"
