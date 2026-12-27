@@ -69,18 +69,37 @@ _csng_local_path() {
 	_csng_engine_path "$rel" || return 2
 	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
 	candidate="${CSNG_CORE_ROOT}/$rel"
-	[[ -f "$candidate" ]] || return 1
+	if [[ -f "$candidate" ]]; then
+		printf '%s\n' "$candidate"
+		return 0
+	fi
+	candidate="${_CSNG_PREFETCH_ROOT:-}/$rel"
+	[[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$candidate" ]] || return 1
 	printf '%s\n' "$candidate"
 }
 
 # Keep transport policy in one place so every module gets identical retries.
+_CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10)
+
+_csng_net_log() {
+	[[ ",${dev_mode:-}," == *,net,* ]] || return 0
+	printf '  [net] %-3s %8s ms  %s\n' "$1" "$2" "$3" >&2
+}
+
 _csng_download() {
-	local url="${1:?URL required}" err rc=0
+	local url="${1:?URL required}" err body rc=0 metrics code elapsed
 	if command -v curl > /dev/null 2>&1; then
 		err="$(mktemp)" || return 1
-		curl -fsSL --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 "$url" 2> "$err" || rc=$?
-		((rc == 0)) || cat "$err" >&2
-		rm -f "$err"
+		body="$(mktemp)" || { rm -f "$err"; return 1; }
+		metrics="$(curl -fsSL "${_CSNG_CURL_RETRY[@]}" -o "$body" -w '%{http_code} %{time_total}' "$url" 2>"$err")" || rc=$?
+		read -r code elapsed <<< "$metrics"
+		if ((rc == 0)); then
+			_csng_net_log "$code" "$(awk -v t="${elapsed:-0}" 'BEGIN { printf "%.0f", t * 1000 }')" "$url"
+			cat -- "$body"
+		else
+			cat "$err" >&2
+		fi
+		rm -f -- "$err" "$body"
 		return "$rc"
 	fi
 	command -v wget > /dev/null 2>&1 || {
@@ -88,6 +107,51 @@ _csng_download() {
 		return 127
 	}
 	wget -qO- "$url"
+}
+
+_csng_curl_has_parallel() {
+	local version major minor
+	version="$(curl --version 2>/dev/null | head -n1 | awk '{print $2}')" || return 1
+	major="${version%%.*}"
+	minor="${version#*.}"
+	minor="${minor%%.*}"
+	[[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+	((major > 7 || (major == 7 && minor >= 66)))
+}
+
+_csng_prefetch_engine() {
+	[[ -n "${CSNG_CORE_ROOT:-}" ]] && return 0
+	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
+
+	local base dir="" rel start end
+	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
+		[[ -d "$base" && -w "$base" ]] || continue
+		dir="$(mktemp -d "${base}/csng-engine.XXXXXX" 2>/dev/null)" && break
+		dir=""
+	done
+	[[ -n "$dir" ]] || return 1
+
+	local modules=(
+		core/shared/msg.func
+		core/runtime.func
+		core/pve/lxc.func
+	)
+	local args=()
+	for rel in "${modules[@]}"; do
+		mkdir -p "$dir/${rel%/*}" || { rm -rf "$dir"; return 1; }
+		args+=(-o "$dir/$rel" "${CSNG_CORE_URL}/$rel")
+	done
+
+	start="$(date +%s%3N 2>/dev/null || printf '0')"
+	curl -fsSL --parallel --parallel-immediate --parallel-max 8 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
+	local fetched=0
+	for rel in "${modules[@]}"; do
+		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || rm -f "$dir/$rel"
+	done
+	((fetched > 0)) || { rm -rf "$dir"; return 1; }
+	end="$(date +%s%3N 2>/dev/null || printf '0')"
+	_csng_net_log "$fetched/3" "$((end - start))" "engine prefetch"
+	_CSNG_PREFETCH_ROOT="$dir"
 }
 
 _csng_fetch_text() {
@@ -136,6 +200,10 @@ _csng_source_func() {
 }
 
 # ── 6. Load engine modules ────────────────────────────────────────────────────
+# Prefetch only the modules this entry point actually loads; each missing file
+# falls through to the normal local-first resolver and remote download.
+_csng_prefetch_engine || true
+
 # Shared message functions are loaded before modules that use them.
 _CSNG_LOADED_MODULES=()
 _csng_source_func core/shared/msg.func || return $?
@@ -144,6 +212,11 @@ _csng_source_func core/runtime.func || return $?
 _CSNG_LOADED_MODULES+=(core/runtime.func)
 _csng_source_func core/pve/lxc.func || return $?
 _CSNG_LOADED_MODULES+=(core/pve/lxc.func)
+
+if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
+	rm -rf -- "$_CSNG_PREFETCH_ROOT"
+	unset _CSNG_PREFETCH_ROOT
+fi
 
 # ── 7. Mark bootstrap complete ─────────────────────────────────────────────────
 # The dispatch guard prevents this entry point from loading twice.
