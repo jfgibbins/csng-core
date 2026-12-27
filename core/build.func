@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 
-_csng_core_file="${BASH_SOURCE[0]}"
+# CSNG core entry point.
+# Resolve a local Community Scripts core checkout when supplied; otherwise
+# load the shared Proxmox engine remotely. The engine owns lifecycle functions
+# such as header_info, variables, start, and build_container.
 
-if [[ -f "$_csng_core_file" ]]; then
-	CSNG_CORE_DIR="$(cd -- "$(dirname -- "$_csng_core_file")" && pwd)"
-fi
+[[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
+_CSNG_BUILD_DISPATCHED=1
 
-if [[ -f "${CSNG_CORE_DIR:-}/shared/msg.func" ]]; then
-	source "$CSNG_CORE_DIR/shared/msg.func"
+COMMUNITY_SCRIPTS_CORE_URL="${COMMUNITY_SCRIPTS_CORE_URL:-https://raw.githubusercontent.com/community-scripts/core/main}"
+export COMMUNITY_SCRIPTS_CORE_URL
+
+_csng_engine="${COMMUNITY_SCRIPTS_CORE_DIR:-}/core/build.func"
+
+if [[ -n "${COMMUNITY_SCRIPTS_CORE_DIR:-}" && -f "$_csng_engine" ]]; then
+	source "$_csng_engine"
 else
-	source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/shared/msg.func")
+	source <(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL}/core/build.func") || return $?
 fi
 
-unset _csng_core_file
+unset _csng_engine
