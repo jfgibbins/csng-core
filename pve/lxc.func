@@ -53,7 +53,7 @@ start() {
 }
 
 build_container() {
-  local template_file rootfs net0 netif bridge address gateway vlan
+  local template_file rootfs net0 netif bridge address gateway vlan bridge_mtu
   local ipv6_method
   local -a args=()
 
@@ -69,18 +69,31 @@ build_container() {
 
   netif="${var_netif:-eth0}"
   bridge="${var_brg:-${var_bridge:-vmbr0}}"
+  [[ -d "/sys/class/net/$bridge" ]] || { msg_error "Network bridge does not exist: $bridge"; return 1; }
   address="${var_net:-dhcp}"
   gateway="${var_gateway:-}"
   vlan="${var_vlan:-}"
   net0="name=$netif,bridge=$bridge,ip=$address"
   [[ -n "$gateway" ]] && net0+=",gw=$gateway"
   [[ -n "$vlan" ]] && net0+=",tag=$vlan"
+  [[ -n "${var_mac:-}" ]] && net0+=",hwaddr=$var_mac"
+  if [[ -n "${var_mtu:-}" ]]; then
+    bridge_mtu="$(<"/sys/class/net/$bridge/mtu")"
+    [[ "$var_mtu" =~ ^[0-9]+$ ]] || { msg_error "Invalid network MTU: $var_mtu"; return 1; }
+    ((var_mtu <= bridge_mtu)) || { msg_error "Network MTU $var_mtu exceeds bridge $bridge MTU $bridge_mtu"; return 1; }
+    net0+=",mtu=$var_mtu"
+  fi
 
   ipv6_method="${var_ipv6_method:-none}"
   IPV6_METHOD="$ipv6_method"
   case "$ipv6_method" in
     disable|disabled|none) net0+=",ip6=manual" ;;
-    *) [[ -n "${var_ip6:-}" ]] && net0+=",ip6=$var_ip6" ;;
+    auto) net0+=",ip6=auto" ;;
+    dhcp) net0+=",ip6=dhcp" ;;
+    static)
+      [[ -n "${var_ip6:-}" ]] && net0+=",ip6=$var_ip6"
+      [[ -n "${var_gateway6:-}" ]] && net0+=",gw6=$var_gateway6"
+      ;;
   esac
   export IPV6_METHOD
 
@@ -94,6 +107,9 @@ build_container() {
     --tags "${var_tags:-os}"
   )
   [[ -n "${var_swap:-}" ]] && args+=(--swap "$var_swap")
+  [[ -n "${var_nameserver:-}" ]] && args+=(--nameserver "$var_nameserver")
+  [[ -n "${var_searchdomain:-}" ]] && args+=(--searchdomain "$var_searchdomain")
+  [[ -n "${var_timezone:-}" ]] && args+=(--timezone "$var_timezone")
   [[ -n "${var_features:-}" ]] && args+=(--features "$var_features")
 
   msg_info "Creating container $CTID"
