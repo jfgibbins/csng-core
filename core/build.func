@@ -1,3 +1,15 @@
 #!/usr/bin/env bash
-CSNG_CORE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-source "$CSNG_CORE_DIR/msg.func"
+
+_csng_core_file="${BASH_SOURCE[0]}"
+
+if [[ -f "$_csng_core_file" ]]; then
+	CSNG_CORE_DIR="$(cd -- "$(dirname -- "$_csng_core_file")" && pwd)"
+fi
+
+if [[ -f "${CSNG_CORE_DIR:-}/shared/msg.func" ]]; then
+	source "$CSNG_CORE_DIR/shared/msg.func"
+else
+	source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/shared/msg.func")
+fi
+
+unset _csng_core_file
