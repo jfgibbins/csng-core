@@ -7,10 +7,9 @@
 # ── 1. Dispatch guard ─────────────────────────────────────────────────────────
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 
-# ── 2. Default configuration ──────────────────────────────────────────────────
-CSNG_CORE_URL="${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
-CSNG_CORE_URL="${CSNG_CORE_URL%/}"
-export CSNG_CORE_URL
+# ── 2. Defaults ────────────────────────────────────────────────────────────────
+_CSNG_DEFAULT_URL="${_CSNG_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
+_CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}"
 
 # ==============================================================================
 # ENGINE INITIALIZATION
