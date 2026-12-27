@@ -51,10 +51,6 @@ fi
 # ==============================================================================
 # Steps 5 onward — retained for subsequent work.
 
-# ==============================================================================
-# ENGINE INITIALIZATION
-# ==============================================================================
-
 # Engine modules are deliberately restricted to the core and PVE namespaces.
 _csng_engine_path() {
 	local rel="${1:-}"
