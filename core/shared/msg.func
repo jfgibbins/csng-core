@@ -208,7 +208,7 @@ _dev_step_end() {
 
 	printf '%s %s\n' "$ms" "$key" >> "${d}/done"
 	[[ -n "${_CSNG_TIMING_PREFIX:-}" ]] && return 0
-	printf '%b%b[DEBUG][timing] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}"
+	printf '%b%b[DEV] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}"
 }
 
 # ==============================================================================
