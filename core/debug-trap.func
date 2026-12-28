@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# DEBUG-TRAP.FUNC — EXECUTION INSTRUMENTATION
+# ==============================================================================
+
+[[ -n "${_CSNG_DEBUG_TRAP_LOADED:-}" ]] && return 0
+_CSNG_DEBUG_TRAP_LOADED=1
+
+# DEBUG trap installation, dispatch, filtering, and restoration will live here.
