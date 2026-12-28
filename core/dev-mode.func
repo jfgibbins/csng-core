@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# DEV-MODE.FUNC — DEVELOPER MODE CONFIGURATION
+# ==============================================================================
+
+[[ -n "${_CSNG_DEV_MODE_LOADED:-}" ]] && return 0
+_CSNG_DEV_MODE_LOADED=1
+
+# Developer-mode configuration and feature selection will live here.
