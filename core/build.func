@@ -59,28 +59,28 @@ declare -gA _CSNG_PROBE_PIDS=()
 _csng_probe_start() {
 	local base dir="" name
 	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
-	command -v pveversion >/dev/null 2>&1 || return 0
-	command -v timeout >/dev/null 2>&1 || return 0
+	command -v pveversion > /dev/null 2>&1 || return 0
+	command -v timeout > /dev/null 2>&1 || return 0
 	[[ "$(id -u)" == "0" ]] || return 0
 	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
 		[[ -d "$base" && -w "$base" ]] || continue
-		dir="$(mktemp -d "${base}/csng-probe.XXXXXX" 2>/dev/null)" && break
+		dir="$(mktemp -d "${base}/csng-probe.XXXXXX" 2> /dev/null)" && break
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 0
 	_CSNG_PROBE_DIR="$dir"
-	for name in "${names[@]}"; do : >"${dir}/${name}.out"; done
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveversion >"${dir}/pveversion.out" 2>/dev/null &
+	for name in "${names[@]}"; do : > "${dir}/${name}.out"; done
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveversion > "${dir}/pveversion.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveversion]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status >"${dir}/pvesm.out" 2>/dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status > "${dir}/pvesm.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir >"${dir}/pvesm_rootdir.out" 2>/dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir > "${dir}/pvesm_rootdir.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm_rootdir]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl >"${dir}/pvesm_vztmpl.out" 2>/dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl > "${dir}/pvesm_vztmpl.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm_vztmpl]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system >"${dir}/pveam.out" 2>/dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system > "${dir}/pveam.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveam]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get /cluster/nextid >"${dir}/nextid.out" 2>/dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get /cluster/nextid > "${dir}/nextid.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[nextid]=$!
 }
 
@@ -89,11 +89,11 @@ _csng_probe_cleanup() {
 	local pid
 	for pid in "${_CSNG_PROBE_PIDS[@]:-}"; do
 		[[ -n "$pid" ]] || continue
-		kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+		kill -- "-$pid" 2> /dev/null || kill "$pid" 2> /dev/null || true
 	done
 	for pid in "${_CSNG_PROBE_PIDS[@]:-}"; do
 		[[ -n "$pid" ]] || continue
-		wait "$pid" 2>/dev/null || true
+		wait "$pid" 2> /dev/null || true
 	done
 	_CSNG_PROBE_PIDS=()
 	if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
@@ -128,14 +128,14 @@ _csng_probe_signal() {
 
 _csng_probe_traps_install() {
 	[[ -n "${_CSNG_PROBE_DIR:-}" ]] || return 0
-	trap -p HUP >"$_CSNG_PROBE_DIR/old-hup.trap"
-	trap -p INT >"$_CSNG_PROBE_DIR/old-int.trap"
-	trap -p TERM >"$_CSNG_PROBE_DIR/old-term.trap"
-	trap -p EXIT >"$_CSNG_PROBE_DIR/old-exit.trap"
-	IFS= read -r _CSNG_PROBE_OLD_HUP <"$_CSNG_PROBE_DIR/old-hup.trap" || _CSNG_PROBE_OLD_HUP=""
-	IFS= read -r _CSNG_PROBE_OLD_INT <"$_CSNG_PROBE_DIR/old-int.trap" || _CSNG_PROBE_OLD_INT=""
-	IFS= read -r _CSNG_PROBE_OLD_TERM <"$_CSNG_PROBE_DIR/old-term.trap" || _CSNG_PROBE_OLD_TERM=""
-	IFS= read -r _CSNG_PROBE_OLD_EXIT <"$_CSNG_PROBE_DIR/old-exit.trap" || _CSNG_PROBE_OLD_EXIT=""
+	trap -p HUP > "$_CSNG_PROBE_DIR/old-hup.trap"
+	trap -p INT > "$_CSNG_PROBE_DIR/old-int.trap"
+	trap -p TERM > "$_CSNG_PROBE_DIR/old-term.trap"
+	trap -p EXIT > "$_CSNG_PROBE_DIR/old-exit.trap"
+	IFS= read -r _CSNG_PROBE_OLD_HUP < "$_CSNG_PROBE_DIR/old-hup.trap" || _CSNG_PROBE_OLD_HUP=""
+	IFS= read -r _CSNG_PROBE_OLD_INT < "$_CSNG_PROBE_DIR/old-int.trap" || _CSNG_PROBE_OLD_INT=""
+	IFS= read -r _CSNG_PROBE_OLD_TERM < "$_CSNG_PROBE_DIR/old-term.trap" || _CSNG_PROBE_OLD_TERM=""
+	IFS= read -r _CSNG_PROBE_OLD_EXIT < "$_CSNG_PROBE_DIR/old-exit.trap" || _CSNG_PROBE_OLD_EXIT=""
 	trap '_csng_probe_signal HUP' HUP
 	trap '_csng_probe_signal INT' INT
 	trap '_csng_probe_signal TERM' TERM
@@ -195,10 +195,10 @@ _csng_repo_path() {
 	local rel="${2:-}"
 	[[ -n "$rel" && "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 2
 	case "$rel" in
-		.|..|./*|../*|*/./*|*/../*|*/.|*/..) return 2 ;;
+		. | .. | ./* | ../* | */./* | */../* | */. | */..) return 2 ;;
 	esac
 	case "$1" in
-		core|scripts) return 0 ;;
+		core | scripts) return 0 ;;
 		*) return 2 ;;
 	esac
 }
@@ -261,7 +261,7 @@ csng_fetch() {
 _csng_source_repo_file() {
 	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" tmp rc
 	tmp="$(mktemp)" || return 1
-	csng_fetch "$repo" "$rel" >"$tmp"
+	csng_fetch "$repo" "$rel" > "$tmp"
 	rc=$?
 	if ((rc != 0)); then
 		rm -f -- "$tmp"
@@ -302,8 +302,11 @@ _csng_download() {
 	local url="${1:?URL required}" err body rc=0 metrics code elapsed
 	if command -v curl > /dev/null 2>&1; then
 		err="$(mktemp)" || return 1
-		body="$(mktemp)" || { rm -f "$err"; return 1; }
-		metrics="$(curl -fsSL "${_CSNG_CURL_RETRY[@]}" -o "$body" -w '%{http_code} %{time_total}' "$url" 2>"$err")" || rc=$?
+		body="$(mktemp)" || {
+			rm -f "$err"
+			return 1
+		}
+		metrics="$(curl -fsSL "${_CSNG_CURL_RETRY[@]}" -o "$body" -w '%{http_code} %{time_total}' "$url" 2> "$err")" || rc=$?
 		read -r code elapsed <<< "$metrics"
 		if ((rc == 0)); then
 			_csng_net_log "HTTP $code" "$(awk -v t="${elapsed:-0}" 'BEGIN { printf "%.0f", t * 1000 }')" "$url"
@@ -320,9 +323,9 @@ _csng_download() {
 	}
 	local start end
 	body="$(mktemp)" || return 1
-	start="$(date +%s%3N 2>/dev/null || printf '0')"
+	start="$(date +%s%3N 2> /dev/null || printf '0')"
 	wget -qO "$body" "$url" || rc=$?
-	end="$(date +%s%3N 2>/dev/null || printf '0')"
+	end="$(date +%s%3N 2> /dev/null || printf '0')"
 	if ((rc == 0)); then
 		_csng_net_log "wget transfer" "$((end - start))" "$url"
 		cat -- "$body"
@@ -333,7 +336,7 @@ _csng_download() {
 
 _csng_curl_has_parallel() {
 	local version major minor
-	version="$(curl --version 2>/dev/null | head -n1 | awk '{print $2}')" || return 1
+	version="$(curl --version 2> /dev/null | head -n1 | awk '{print $2}')" || return 1
 	major="${version%%.*}"
 	minor="${version#*.}"
 	minor="${minor%%.*}"
@@ -346,7 +349,7 @@ _csng_curl_has_parallel() {
 _csng_prefetch() {
 	local repo="${1:?repository required}" base dir="" rel start end fetched=0 missing=0 total
 	shift
-	(( $# > 0 )) || return 2
+	(($# > 0)) || return 2
 	case "$repo" in
 		core) base="${CSNG_CORE_URL%/}" ;;
 		scripts) base="${CSNG_SCRIPTS_URL%/}" ;;
@@ -355,35 +358,41 @@ _csng_prefetch() {
 	local args=() pending=() parent
 	for rel in "$@"; do
 		_csng_repo_path "$repo" "$rel" || return 2
-		if ! _csng_repo_local_path "$repo" "$rel" >/dev/null 2>&1; then
+		if ! _csng_repo_local_path "$repo" "$rel" > /dev/null 2>&1; then
 			pending+=("$rel")
 		fi
 	done
 	total=${#pending[@]}
-	(( total > 0 )) || return 0
+	((total > 0)) || return 0
 	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
 	for rel in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
 		[[ -d "$rel" && -w "$rel" ]] || continue
-		dir="$(mktemp -d "${rel}/csng-prefetch.XXXXXX" 2>/dev/null)" && break
+		dir="$(mktemp -d "${rel}/csng-prefetch.XXXXXX" 2> /dev/null)" && break
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 1
 	for rel in "${pending[@]}"; do
 		parent="${rel%/*}"
 		[[ "$parent" == "$rel" ]] && parent="."
-		mkdir -p "$dir/$parent" || { rm -rf -- "$dir"; return 1; }
+		mkdir -p "$dir/$parent" || {
+			rm -rf -- "$dir"
+			return 1
+		}
 		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
-	start="$(date +%s%3N 2>/dev/null || printf '0')"
-	curl -fsSL --parallel --parallel-immediate --parallel-max 16 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
+	start="$(date +%s%3N 2> /dev/null || printf '0')"
+	curl -fsSL --parallel --parallel-immediate --parallel-max 16 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2> /dev/null || true
 	for rel in "${pending[@]}"; do
 		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || {
 			rm -f -- "$dir/$rel"
 			missing=$((missing + 1))
 		}
 	done
-	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
-	end="$(date +%s%3N 2>/dev/null || printf '0')"
+	((fetched > 0)) || {
+		rm -rf -- "$dir"
+		return 1
+	}
+	end="$(date +%s%3N 2> /dev/null || printf '0')"
 	_CSNG_PREFETCH_ROOTS[$repo]="$dir"
 	[[ "$repo" == core ]] && _CSNG_PREFETCH_ROOT="$dir"
 	_csng_net_log "prefetch $fetched/$total" "$((end - start))" "$repo"
@@ -433,7 +442,7 @@ _CSNG_ENGINE_MODULES=(
 	core/dev-mode.func
 	core/init.func
 	core/debug-trap.func
-	core/runtime.func
+	core/lib/runtime.func
 	core/pve/lxc.func
 )
 
@@ -465,13 +474,13 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 		_csng_rc=$?
 		_csng_failure_source=""
 		_csng_failure_url="${CSNG_CORE_URL}/$_csng_module"
-		if _csng_failure_source="$(_csng_local_path "$_csng_module" 2>/dev/null)"; then
+		if _csng_failure_source="$(_csng_local_path "$_csng_module" 2> /dev/null)"; then
 			:
 		elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$_CSNG_PREFETCH_ROOT/$_csng_module" ]]; then
 			_csng_failure_source="$_CSNG_PREFETCH_ROOT/$_csng_module"
 		fi
 
-		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_emerg >/dev/null 2>&1; then
+		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_emerg > /dev/null 2>&1; then
 			msg_emerg "Unable to load required engine module: $_csng_module; source: ${_csng_failure_source:-remote fetch or source}; URL: $_csng_failure_url; status: $_csng_rc" "$_csng_rc"
 		fi
 		_csng_boot_fatal \
@@ -511,7 +520,7 @@ for _csng_probe in pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid; do
 		_csng_probe_failures+=("$_csng_probe ($_csng_probe_rc)")
 	fi
 done
-if (("${#_csng_probe_failures[@]}" > 0)) && declare -F msg_warn >/dev/null 2>&1; then
+if (("${#_csng_probe_failures[@]}" > 0)) && declare -F msg_warn > /dev/null 2>&1; then
 	msg_warn "Optional Proxmox probes failed: ${_csng_probe_failures[*]}. Continuing without those results."
 fi
 unset _csng_probe _csng_probe_rc _csng_probe_failures
@@ -525,7 +534,7 @@ fi
 
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
-csng_platform_detect >/dev/null
+csng_platform_detect > /dev/null
 if ! csng_runtime_os_detect; then
 	msg_warn "Runtime OS metadata is unavailable; continuing without it."
 fi
@@ -570,16 +579,16 @@ _csng_build_report() {
 	printf '  Detected:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
 	printf '  LXC backend:       %s\n' "$(csng_pve_lxc_available && printf available || printf unavailable)"
 	printf '\nProxmox VE\n'
-	value="$(csng_pve_version 2>/dev/null)" && printf '  Version:           %s\n' "$value" || printf '  Version:           unavailable (probe rc %s)\n' "$(csng_pve_probe_rc pveversion 2>/dev/null || printf 'unknown')"
-	printf '  Next guest ID:     %s\n' "$(csng_pve_nextid 2>/dev/null || printf unavailable)"
+	value="$(csng_pve_version 2> /dev/null)" && printf '  Version:           %s\n' "$value" || printf '  Version:           unavailable (probe rc %s)\n' "$(csng_pve_probe_rc pveversion 2> /dev/null || printf 'unknown')"
+	printf '  Next guest ID:     %s\n' "$(csng_pve_nextid 2> /dev/null || printf unavailable)"
 	printf '\nStorage\n'
 	for name in pvesm pvesm_rootdir pvesm_vztmpl; do
-		printf '  %s (rc %s):\n' "$name" "$(csng_pve_probe_rc "$name" 2>/dev/null || printf 'not queried')"
-		csng_pve_probe_read "$name" 2>/dev/null | sed 's/^/    /' || printf '    unavailable\n'
+		printf '  %s (rc %s):\n' "$name" "$(csng_pve_probe_rc "$name" 2> /dev/null || printf 'not queried')"
+		csng_pve_probe_read "$name" 2> /dev/null | sed 's/^/    /' || printf '    unavailable\n'
 	done
 	printf '\nTemplates & Allocation\n'
-	printf '  System templates (rc %s):\n' "$(csng_pve_probe_rc pveam 2>/dev/null || printf 'not queried')"
-	csng_pve_template_catalog 2>/dev/null | sed 's/^/    /' || printf '    unavailable\n'
+	printf '  System templates (rc %s):\n' "$(csng_pve_probe_rc pveam 2> /dev/null || printf 'not queried')"
+	csng_pve_template_catalog 2> /dev/null | sed 's/^/    /' || printf '    unavailable\n'
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 _csng_build_report
