@@ -365,7 +365,7 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 		if declare -F msg_fatal >/dev/null 2>&1; then
 			msg_fatal "Unable to load required engine module: $_csng_module" "$_csng_rc"
 		fi
-		printf 'CSNG engine: unable to load required engine module: %s (status %s)\\n' "$_csng_module" "$_csng_rc" >&2
+		printf 'CSNG engine: unable to load required engine module: %s (status %s)\n' "$_csng_module" "$_csng_rc" >&2
 		return "$_csng_rc"
 	fi
 done
