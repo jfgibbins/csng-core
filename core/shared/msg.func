@@ -357,23 +357,6 @@ _msg_severity() {
 	log_msg "[$level] $msg"
 }
 
-msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
-msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
-
-msg_warn() {
-	_msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"
-}
-
-msg_error() {
-	local msg="$1" level="${2:-ERROR}"
-	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity "$level" "${CROSS:-✖️ }" "$RD" "$msg"
-}
-
-msg_notice() {
-	_msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"
-}
-
 # Emergency is the highest syslog severity and terminates the current script.
 # The optional second argument is the process exit status.
 msg_emerg() {
@@ -387,6 +370,30 @@ msg_emerg() {
 	stop_spinner
 	msg_error "$msg" EMERG
 	exit "$rc"
+}
+msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
+msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
+msg_error() {
+	local msg="$1" level="${2:-ERROR}"
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+	_msg_severity "$level" "${CROSS:-✖️ }" "$RD" "$msg"
+}
+msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
+msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"; }
+# Emit diagnostics only when their section is selected by debug_mode.
+# Usage: msg_debug SECTION "message"
+msg_debug() {
+	local section="${1,,}" msg
+	[[ -n "$section" ]] || return 2
+	shift
+	csng_debug_enabled "$section" || return 0
+	msg="$*"
+	[[ -n "$msg" ]] || return 0
+	_cs_reattach_output
+	stop_spinner
+	_msg_print "${SEARCH:-🔧}" "[DEBUG][$section] $msg" "${YWB}"
+	log_msg "[DEBUG][$section] $msg"
+	_msg_block_resume
 }
 
 msg_custom() {
@@ -402,21 +409,6 @@ msg_custom() {
 	_msg_print "${TAB:-  }${symbol}${TAB:-  }" "$msg" "$color"
 	log_msg "$msg"
 
-	_msg_block_resume
-}
-# Emit diagnostics only when their section is selected by debug_mode.
-# Usage: msg_debug SECTION "message"
-msg_debug() {
-	local section="${1,,}" msg
-	[[ -n "$section" ]] || return 2
-	shift
-	csng_debug_enabled "$section" || return 0
-	msg="$*"
-	[[ -n "$msg" ]] || return 0
-	_cs_reattach_output
-	stop_spinner
-	_msg_print "${SEARCH:-🔧}" "[DEBUG][$section] $msg" "${YWB}"
-	log_msg "[DEBUG][$section] $msg"
 	_msg_block_resume
 }
 
