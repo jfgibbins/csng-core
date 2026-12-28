@@ -397,8 +397,8 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 			_csng_failure_source="$_CSNG_PREFETCH_ROOT/$_csng_module"
 		fi
 
-		if declare -F msg_fatal >/dev/null 2>&1; then
-			msg_fatal "Unable to load required engine module: $_csng_module (status $_csng_rc)"
+		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_fatal >/dev/null 2>&1; then
+			msg_fatal "Unable to load required engine module: $_csng_module; source: ${_csng_failure_source:-remote fetch or source}; URL: $_csng_failure_url; status: $_csng_rc" "$_csng_rc"
 		fi
 		_csng_boot_fatal \
 			"Unable to load required engine module" \
