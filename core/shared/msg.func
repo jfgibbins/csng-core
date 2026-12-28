@@ -401,6 +401,15 @@ msg_error() {
 	log_msg "[ERROR] $msg"
 }
 
+# Report an unrecoverable error and terminate the current script.
+# The optional second argument is the process exit status.
+msg_fatal() {
+	local msg="${1:-Fatal error}" rc="${2:-1}"
+	[[ "$rc" =~ ^[0-9]+$ ]] && ((rc > 0 && rc <= 255)) || rc=1
+	msg_error "$msg"
+	exit "$rc"
+}
+
 msg_custom() {
 	_cs_reattach_output
 
