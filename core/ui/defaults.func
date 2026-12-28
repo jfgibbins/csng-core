@@ -896,7 +896,7 @@ _load_vars_file_to_map() {
 	[ -f "$file" ] || return 0
 
 	# -gA, not `declare -A` at file scope: every engine file is sourced from
-	# inside _cs_source_func, so a file-scope declare dies with that function.
+	# inside _csng_source_repo_file, so a file-scope declare dies with that function.
 	# _VARS_IN then came back indexed, where bash evaluates the subscript
 	# arithmetically -- _VARS_IN[var_timezone] resolved to America/Chicago and
 	# reported "division by 0". Values without a slash were quieter and worse:
