@@ -449,16 +449,19 @@ msg_custom() {
 
 	_msg_block_resume
 }
-# Debug output doubles as the developer notification channel.
-# It is enabled by dev_mode and carries no timing or wall-clock decoration.
+# Emit diagnostics only when their section is selected by debug_mode.
+# Usage: msg_debug SECTION "message"
 msg_debug() {
-	[[ "${DEV_MODE_DEBUG:-false}" == "true" ]] || return 0
-	local msg="$*"
+	local section="${1:-}" msg
+	[[ -n "$section" ]] || return 2
+	shift
+	csng_debug_enabled "$section" || return 0
+	msg="$*"
 	[[ -n "$msg" ]] || return 0
 	_cs_reattach_output
 	stop_spinner
-	_msg_print "${SEARCH:-🔧}" "[DEBUG] $msg" "${YWB}"
-	log_msg "[DEBUG] $msg"
+	_msg_print "${SEARCH:-🔧}" "[DEBUG][$section] $msg" "${YWB}"
+	log_msg "[DEBUG][$section] $msg"
 	_msg_block_resume
 }
 
