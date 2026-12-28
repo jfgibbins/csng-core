@@ -193,7 +193,7 @@ _csng_boot_fatal() {
 # extension allowlist is imposed on general fetches.
 _csng_repo_path() {
 	local rel="${2:-}"
-	[[ -n "$rel" && "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\\n'* && "$rel" != *$'\\r'* ]] || return 2
+	[[ -n "$rel" && "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 2
 	case "/$rel/" in
 		*/../* | */./*) return 2 ;;
 	esac
@@ -216,7 +216,7 @@ _csng_repo_local_path() {
 	[[ -n "$root" ]] || return 1
 	candidate="$root/$rel"
 	[[ -f "$candidate" && -r "$candidate" ]] || return 1
-	printf '%s\\n' "$candidate"
+	printf '%s\n' "$candidate"
 }
 
 # Fetch arbitrary repository content to stdout. Local readable files take
@@ -224,7 +224,7 @@ _csng_repo_local_path() {
 csng_fetch() {
 	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" file rc url
 	_csng_repo_path "$repo" "$rel" || {
-		printf 'CSNG: rejected %s repository path: %s\\n' "$repo" "$rel" >&2
+		printf 'CSNG: rejected %s repository path: %s\n' "$repo" "$rel" >&2
 		return 2
 	}
 	if file="$(_csng_repo_local_path "$repo" "$rel")"; then
@@ -261,7 +261,7 @@ _CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeou
 
 _csng_net_log() {
 	[[ ",${dev_mode:-}," == *,net,* ]] || return 0
-	printf '  [net] %-16s %8s ms  %s\\n' "$1" "$2" "$3" >&2
+	printf '  [net] %-16s %8s ms  %s\n' "$1" "$2" "$3" >&2
 }
 
 _csng_download() {
@@ -281,7 +281,7 @@ _csng_download() {
 		return "$rc"
 	fi
 	command -v wget > /dev/null 2>&1 || {
-		printf 'CSNG: curl or wget is required to fetch %s\\n' "$url" >&2
+		printf 'CSNG: curl or wget is required to fetch %s\n' "$url" >&2
 		return 127
 	}
 	local start end
@@ -335,13 +335,13 @@ _csng_prefetch() {
 	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
 	_csng_net_log "engine modules $fetched/$total" "$((end - start))" "prefetch"
-	printf '%s\\n' "$dir"
+	printf '%s\n' "$dir"
 }
 
 _csng_source_func() {
 	local rel="${1:?relative engine path}" file tmp rc
 	_csng_engine_path "$rel" || {
-		printf 'CSNG engine: rejected module path: %s\\n' "$rel" >&2
+		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
 		return 2
 	}
 	if file="$(_csng_local_path "$rel")"; then
@@ -355,7 +355,7 @@ _csng_source_func() {
 	tmp="$(mktemp)" || return 1
 	if ! csng_fetch core "$rel" > "$tmp"; then
 		rm -f -- "$tmp"
-		printf 'CSNG engine: unable to fetch %s\\n' "$rel" >&2
+		printf 'CSNG engine: unable to fetch %s\n' "$rel" >&2
 		return 1
 	fi
 	# shellcheck disable=SC1090
