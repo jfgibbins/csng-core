@@ -37,14 +37,14 @@ parse_dev_mode() {
 
 # Parse the comma-separated diagnostic sections independently from dev_mode.
 declare -ga _CSNG_DEBUG_MODE_SECTIONS=()
-DEBUG_MODE_ALL=false
+_CSNG_DEBUG_MODE_ALL=false
 
 parse_debug_mode() {
 	local section
 	local -a sections=()
 
 	_CSNG_DEBUG_MODE_SECTIONS=()
-	DEBUG_MODE_ALL=false
+	_CSNG_DEBUG_MODE_ALL=false
 	[[ -n "${debug_mode:-}" ]] || return 0
 	IFS=',' read -ra sections <<< "$debug_mode"
 
@@ -53,7 +53,7 @@ parse_debug_mode() {
 		section="${section,,}"
 		[[ -n "$section" ]] || continue
 		if [[ "$section" == all ]]; then
-			DEBUG_MODE_ALL=true
+			_CSNG_DEBUG_MODE_ALL=true
 			_CSNG_DEBUG_MODE_SECTIONS=()
 			return 0
 		fi
@@ -67,7 +67,7 @@ parse_debug_mode() {
 
 csng_debug_enabled() {
 	local section="${1,,}" selected
-	[[ "${DEBUG_MODE_ALL:-false}" == true ]] && return 0
+	[[ "${_CSNG_DEBUG_MODE_ALL:-false}" == true ]] && return 0
 	for selected in "${_CSNG_DEBUG_MODE_SECTIONS[@]:-}"; do
 		[[ "$selected" == "$section" ]] && return 0
 	done
