@@ -14,9 +14,6 @@ _CSNG_BUILD_UI_LOADED=1
 # Implemented with custom CSNG source file
 _csng_source_func core/shared/msg.func || return $?
 _CSNG_LOADED_MODULES+=(core/shared/msg.func)
-# Placeholder only
-_csng_source_func core/api/api.func || return $?
-_CSNG_LOADED_MODULES+=(core/api/api.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_func core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
@@ -29,6 +26,9 @@ _CSNG_LOADED_MODULES+=(core/dev-mode.func)
 # Implemented with custom CSNG source file
 _csng_source_func core/debug-trap.func || return $?
 _CSNG_LOADED_MODULES+=(core/debug-trap.func)
+# Placeholder only
+_csng_source_func core/api/api.func || return $?
+_CSNG_LOADED_MODULES+=(core/api/api.func)
 
 # temp from core.func
 load_functions() {
@@ -37,7 +37,6 @@ load_functions() {
 	default_vars
 	set_std_mode
 }
-# load_functions
 
 # temp from somewhere
 catch_errors() { :; }
