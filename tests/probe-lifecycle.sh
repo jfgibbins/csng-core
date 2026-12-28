@@ -59,4 +59,48 @@ check "timed-out probe is recorded" "timeout" "$(csng_pve_probe_rc pveam)"
 check "timed-out probe output is rejected" "fail" "$(csng_pve_probe_read pveam >/dev/null && echo ok || echo fail)"
 check "all probe supervisors are reaped" "0" "${#_CSNG_PROBE_PIDS[@]}"
 check "probe directory is removed" "yes" "$([[ -z "${_CSNG_PROBE_DIR:-}" ]] && echo yes || echo no)"
+
+# Exercise signal cleanup while module loading is still in progress.
+mkdir -p "$tmp/slow-core" "$tmp/slow-bin"
+cp -a "$CORE_DIR/core/." "$tmp/slow-core/"
+cat >"$tmp/slow-core/shared/msg.func" <<'EOF'
+printf '%s\n' "$_CSNG_PROBE_DIR" >"$PROBE_DIR_FILE"
+touch "$PROBE_STARTED"
+sleep 30
+EOF
+for command_name in pveversion pvesm pveam pvesh; do
+	cat >"$tmp/slow-bin/$command_name" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$BASHPID" >>"$PROBE_PID_FILE"
+sleep 30
+EOF
+	chmod +x "$tmp/slow-bin/$command_name"
+done
+
+export CORE_DIR
+export PROBE_DIR_FILE="$tmp/probe-dir"
+export PROBE_STARTED="$tmp/probe-started"
+export PROBE_PID_FILE="$tmp/probe-pids"
+CSNG_CORE_ROOT="$tmp/slow-core" PATH="$tmp/slow-bin:$PATH" _CSNG_PROBE_TIMEOUT=30 \
+	bash -c 'source "$CORE_DIR/core/build.func"' &
+child_pid=$!
+for ((attempt=0; attempt<200; attempt++)); do
+	[[ -f "$PROBE_STARTED" && -s "$PROBE_PID_FILE" ]] && break
+	sleep 0.05
+done
+[[ -f "$PROBE_STARTED" && -s "$PROBE_PID_FILE" ]] || {
+	printf 'FAIL probe startup marker was not created\n' >&2
+	kill "$child_pid" 2>/dev/null || true
+	wait "$child_pid" 2>/dev/null || true
+	exit 1
+}
+probe_dir="$(<"$PROBE_DIR_FILE")"
+probe_pid="$(head -n1 "$PROBE_PID_FILE")"
+kill -TERM "$child_pid"
+child_status=0
+wait "$child_pid" || child_status=$?
+check "SIGTERM exits with signal status" "143" "$child_status"
+check "SIGTERM removes probe directory" "yes" "$([[ ! -e "$probe_dir" ]] && echo yes || echo no)"
+check "SIGTERM terminates probe command" "dead" "$(kill -0 "$probe_pid" 2>/dev/null && echo alive || echo dead)"
+
 printf 'Probe lifecycle integration passed\n'
