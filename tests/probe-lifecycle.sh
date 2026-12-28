@@ -101,6 +101,7 @@ child_status=0
 wait "$child_pid" || child_status=$?
 check "SIGTERM exits with signal status" "143" "$child_status"
 check "SIGTERM removes probe directory" "yes" "$([[ ! -e "$probe_dir" ]] && echo yes || echo no)"
-check "SIGTERM terminates probe command" "dead" "$(kill -0 "$probe_pid" 2>/dev/null && echo alive || echo dead)"
+probe_state="$(ps -o stat= -p "$probe_pid" 2>/dev/null || true)"
+check "SIGTERM terminates probe command" "dead" "$([[ -z "$probe_state" || "$probe_state" == Z* ]] && echo dead || echo alive)"
 
 printf 'Probe lifecycle integration passed\n'
