@@ -435,8 +435,6 @@ _csng_build_report_failure() {
 	printf '  OS:                %s\n' "${_CSNG_RUNTIME_OS:-<unavailable>}"
 	printf '  OS version:        %s\n' "${_CSNG_RUNTIME_OS_VERSION:-<unavailable>}"
 	printf '  OS codename:       %s\n' "${_CSNG_RUNTIME_OS_CODENAME:-<unavailable>}"
-	printf '  Kernel:            %s\n' "${_CSNG_HOST_KERNEL:-<unavailable>}"
-	printf '  Architecture:      %s\n' "${_CSNG_HOST_ARCH:-<unavailable>}"
 	printf '  Platform:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
@@ -484,10 +482,6 @@ _csng_build_report() {
 	printf '  OS:                %s\n' "${_CSNG_RUNTIME_OS:-<unavailable>}"
 	printf '  OS version:        %s\n' "${_CSNG_RUNTIME_OS_VERSION:-<unavailable>}"
 	printf '  OS codename:       %s\n' "${_CSNG_RUNTIME_OS_CODENAME:-<unavailable>}"
-	printf '  Kernel:            %s\n' "${_CSNG_HOST_KERNEL:-<unavailable>}"
-	printf '  Architecture:      %s\n' "${_CSNG_HOST_ARCH:-<unavailable>}"
-	printf '  VM virtualization: %s\n' "${_CSNG_HOST_VIRT:-none}"
-	printf '  Container:         %s\n' "${_CSNG_HOST_CONTAINER:-none}"
 	printf '\nPlatform\n'
 	printf '  Detected:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
 	printf '  LXC backend:       %s\n' "$(csng_pve_lxc_available && printf available || printf unavailable)"
