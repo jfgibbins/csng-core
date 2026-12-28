@@ -13,9 +13,8 @@ unset dev_mode debug_mode DEV_MODE_TIMING DEV_MODE_PAUSE
 
 source "$CORE_ROOT/shared/msg.func"
 source "$CORE_ROOT/dev-mode.func"
-color
-formatting
-icons
+source "$CORE_ROOT/init.func"
+load_functions
 
 fail() {
 	printf 'FAIL %s\n' "$*" >&2
