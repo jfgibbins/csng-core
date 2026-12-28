@@ -452,7 +452,7 @@ msg_custom() {
 # Emit diagnostics only when their section is selected by debug_mode.
 # Usage: msg_debug SECTION "message"
 msg_debug() {
-	local section="${1:-}" msg
+	local section="${1,,}" msg
 	[[ -n "$section" ]] || return 2
 	shift
 	csng_debug_enabled "$section" || return 0
