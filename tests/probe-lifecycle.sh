@@ -59,6 +59,13 @@ check "timed-out probe is recorded" "timeout" "$(csng_pve_probe_rc pveam)"
 check "timed-out probe output is rejected" "fail" "$(csng_pve_probe_read pveam >/dev/null && echo ok || echo fail)"
 check "all probe supervisors are reaped" "0" "${#_CSNG_PROBE_PIDS[@]}"
 check "probe directory is removed" "yes" "$([[ -z "${_CSNG_PROBE_DIR:-}" ]] && echo yes || echo no)"
+
+# Bootstrap must also work on hosts without Proxmox commands.
+mkdir -p "$tmp/no-pve-bin"
+PATH="$tmp/no-pve-bin" CSNG_CORE_ROOT="$CORE_DIR/core" \
+	bash -c 'set -euo pipefail; source "$CSNG_CORE_ROOT/build.func"; [[ ${#_CSNG_PROBE_PIDS[@]} -eq 0 ]]; ! csng_pve_probe_rc pveversion'
+check "non-Proxmox bootstrap leaves an empty probe map" "yes" "$([[ $? -eq 0 ]] && echo yes || echo no)"
+
 check "caller EXIT trap is restored" "yes" "$([[ "$(trap -p EXIT)" == *'rm -rf -- "$tmp"'* ]] && echo yes || echo no)"
 
 # Exercise signal cleanup while module loading is still in progress.
