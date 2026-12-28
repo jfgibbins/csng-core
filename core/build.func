@@ -203,8 +203,10 @@ _csng_repo_path() {
 	esac
 }
 
+declare -gA _CSNG_PREFETCH_ROOTS=()
+
 _csng_repo_local_path() {
-	local repo="${1:?repository required}" rel="${2:?relative path required}" root candidate
+	local repo="${1:?repository required}" rel="${2:?relative path required}" root candidate prefetch_root
 	_csng_repo_path "$repo" "$rel" || return 2
 	case "$repo" in
 		core)
@@ -213,14 +215,17 @@ _csng_repo_local_path() {
 			;;
 		scripts) root="${CSNG_SCRIPTS_ROOT:-}" ;;
 	esac
-	[[ -n "$root" ]] || return 1
-	candidate="$root/$rel"
-	if [[ -f "$candidate" && -r "$candidate" ]]; then
-		printf '%s\n' "$candidate"
-		return 0
+	if [[ -n "$root" ]]; then
+		candidate="$root/$rel"
+		if [[ -f "$candidate" && -r "$candidate" ]]; then
+			printf '%s\n' "$candidate"
+			return 0
+		fi
 	fi
-	if [[ "$repo" == core && -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
-		candidate="$_CSNG_PREFETCH_ROOT/$2"
+	prefetch_root="${_CSNG_PREFETCH_ROOTS[$repo]:-}"
+	[[ "$repo" == core && -z "$prefetch_root" ]] && prefetch_root="${_CSNG_PREFETCH_ROOT:-}"
+	if [[ -n "$prefetch_root" ]]; then
+		candidate="$prefetch_root/$2"
 		[[ -f "$candidate" && -r "$candidate" ]] && {
 			printf '%s\n' "$candidate"
 			return 0
@@ -317,35 +322,51 @@ _csng_curl_has_parallel() {
 	((major > 7 || (major == 7 && minor >= 66)))
 }
 
+# Prefetch a repository-relative file list concurrently. The caller passes
+# the expanded array; each consumer owns its list and chooses its repository.
 _csng_prefetch() {
-	local base="${1%/}" dir="" rel start end fetched=0 total
+	local repo="${1:?repository required}" base dir="" rel start end fetched=0 missing=0 total
 	shift
 	(( $# > 0 )) || return 2
-	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
-	local args=()
+	case "$repo" in
+		core) base="${CSNG_CORE_URL%/}" ;;
+		scripts) base="${CSNG_SCRIPTS_URL%/}" ;;
+		*) return 2 ;;
+	esac
+	local args=() pending=()
 	for rel in "$@"; do
-		_csng_repo_path core "$rel" || return 2
+		_csng_repo_path "$repo" "$rel" || return 2
+		if ! _csng_repo_local_path "$repo" "$rel" >/dev/null 2>&1; then
+			pending+=("$rel")
+		fi
 	done
+	total=${#pending[@]}
+	(( total > 0 )) || return 0
+	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
 	for rel in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
 		[[ -d "$rel" && -w "$rel" ]] || continue
 		dir="$(mktemp -d "${rel}/csng-prefetch.XXXXXX" 2>/dev/null)" && break
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 1
-	for rel in "$@"; do
+	for rel in "${pending[@]}"; do
 		mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
 		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
-	total=$#
 	start="$(date +%s%3N 2>/dev/null || printf '0')"
-	curl -fsSL --parallel --parallel-immediate --parallel-max 8 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
-	for rel in "$@"; do
-		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || rm -f -- "$dir/$rel"
+	curl -fsSL --parallel --parallel-immediate --parallel-max 16 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
+	for rel in "${pending[@]}"; do
+		[[ -s "$dir/$rel" ]] && fetched=$((fetched + 1)) || {
+			rm -f -- "$dir/$rel"
+			missing=$((missing + 1))
+		}
 	done
 	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
-	_csng_net_log "engine modules $fetched/$total" "$((end - start))" "prefetch"
-	printf '%s\n' "$dir"
+	_CSNG_PREFETCH_ROOTS[$repo]="$dir"
+	[[ "$repo" == core ]] && _CSNG_PREFETCH_ROOT="$dir"
+	_csng_net_log "prefetch $fetched/$total" "$((end - start))" "$repo"
+	return 0
 }
 
 _csng_source_func() {
@@ -402,7 +423,7 @@ _csng_local_modules_complete() {
 
 _CSNG_PREFETCH_ROOT=""
 if ! _csng_local_modules_complete; then
-	_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
+	_csng_prefetch core "${_CSNG_ENGINE_MODULES[@]}" || true
 fi
 
 _CSNG_LOADED_MODULES=()
@@ -468,11 +489,15 @@ unset _csng_probe _csng_probe_rc _csng_probe_failures
 
 _csng_probe_cleanup
 _csng_probe_traps_restore
-if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
-	_CSNG_PREFETCH_REPORT_ROOT="$_CSNG_PREFETCH_ROOT"
-	rm -rf -- "$_CSNG_PREFETCH_ROOT"
+if (("${#_CSNG_PREFETCH_ROOTS[@]}" > 0)); then
+	_CSNG_PREFETCH_REPORT_ROOT="${_CSNG_PREFETCH_ROOTS[core]:-}"
+	for _csng_prefetch_repo in "${!_CSNG_PREFETCH_ROOTS[@]}"; do
+		rm -rf -- "${_CSNG_PREFETCH_ROOTS[$_csng_prefetch_repo]}"
+	done
+	_CSNG_PREFETCH_ROOTS=()
 	unset _CSNG_PREFETCH_ROOT
 fi
+unset _csng_prefetch_repo
 
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
