@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_API_SYSINFO_LOADED:-}" ]] && return 0
+_CSNG_API_SYSINFO_LOADED=1
+
+# API system-information functions.
+# Implementation is not yet ported to csng-core.
