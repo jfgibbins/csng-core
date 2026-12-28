@@ -29,7 +29,6 @@ _CSNG_ENGINE_MODULES=(
 	core/error_handler.func
 	core/dev-mode.func
 	core/debug-trap.func
-	core/lxc/platform.func
 	core/host/validate.func
 	core/ui/validate.func
 	core/ui/defaults.func
@@ -380,21 +379,12 @@ if ! _csng_local_modules_complete; then
 	_csng_prefetch core "${_CSNG_ENGINE_MODULES[@]}" || true
 fi
 
-_csng_source_func core/lxc/platform.func || {
-	_csng_rc=$?
-	_csng_boot_fatal "Unable to load required engine module" "platform detection" \
-		"core/lxc/platform.func" "" "${CSNG_CORE_URL}/core/lxc/platform.func" "$_csng_rc"
-	return "$_csng_rc"
-}
-_CSNG_LOADED_MODULES+=(core/lxc/platform.func)
-
 # Probe commands are short-lived; collect them as soon as engine prefetch ends.
 _csng_probe_collect
 _csng_probe_cleanup
 _csng_probe_traps_restore
 
 # ── 8. Resolve execution context and complete bootstrap ───────────────────────
-csng_host_probe
 csng_platform_detect > /dev/null
 
 # Read OS metadata from the executing environment. CS performs the same
