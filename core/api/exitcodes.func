@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_API_EXITCODES_LOADED:-}" ]] && return 0
+_CSNG_API_EXITCODES_LOADED=1
+
+# API exit-code definitions.
+# Implementation is not yet ported to csng-core.
