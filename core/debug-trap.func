@@ -16,12 +16,14 @@ csng_debug_trap_dispatch() {
 	[[ "${_CSNG_TIMING_TRAP_ACTIVE:-0}" == 0 ]] || return 0
 
 	local command="${BASH_COMMAND:-}" now elapsed_ms
-	[[ "$command" =~ ^(msg_info|msg_ok|msg_alert|msg_crit|msg_error|msg_warn|msg_notice|msg_emerg)([[:space:]]|$) ]] || return 0
+	[[ "$command" =~ ^(msg_info|msg_ok|msg_alert|msg_crit|msg_error|msg_warn|msg_notice|msg_emerg|msg_debug)([[:space:]]|$) ]] || return 0
 
 	_CSNG_TIMING_TRAP_ACTIVE=1
 	now="${EPOCHREALTIME/[.,]/}"
 	elapsed_ms=$(((now - _CSNG_TIMING_START) / 1000))
-	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] +${elapsed_ms} ms ${CL:-}"
+	local elapsed_s=$((elapsed_ms / 1000)) elapsed_rem=$((elapsed_ms % 1000))
+	printf -v elapsed_clock '%02d:%02d:%02d.%03d' $((elapsed_s / 3600)) $((elapsed_s / 60 % 60)) $((elapsed_s % 60)) "$elapsed_rem"
+	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] [${elapsed_clock}] +${elapsed_ms} ms ${CL:-}"
 	_CSNG_TIMING_TRAP_ACTIVE=0
 }
 
