@@ -215,8 +215,18 @@ _csng_repo_local_path() {
 	esac
 	[[ -n "$root" ]] || return 1
 	candidate="$root/$rel"
-	[[ -f "$candidate" && -r "$candidate" ]] || return 1
-	printf '%s\n' "$candidate"
+	if [[ -f "$candidate" && -r "$candidate" ]]; then
+		printf '%s\n' "$candidate"
+		return 0
+	fi
+	if [[ "$repo" == core && -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
+		candidate="$_CSNG_PREFETCH_ROOT/$2"
+		[[ -f "$candidate" && -r "$candidate" ]] && {
+			printf '%s\n' "$candidate"
+			return 0
+		}
+	fi
+	return 1
 }
 
 # Fetch arbitrary repository content to stdout. Local readable files take
