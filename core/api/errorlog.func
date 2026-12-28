@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_API_ERRORLOG_LOADED:-}" ]] && return 0
+_CSNG_API_ERRORLOG_LOADED=1
+
+# API error-log handling.
+# Implementation is not yet ported to csng-core.
