@@ -8,6 +8,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 export VERBOSE=yes
 export _CS_RUN_LOG="$tmp/messages.log"
+export var_full_verbose=1
 
 source "$CORE_ROOT/shared/msg.func"
 color
@@ -17,11 +18,16 @@ icons
 printf '\nMessage type demonstration\n'
 printf '%s\n' '==========================='
 
+msg_separator "Message functions"
 msg_info "INFO: operation started"
 printf '\n'
 msg_ok "OK: operation completed"
 msg_warn "WARN: optional operation was skipped"
 msg_error "ERROR: operation failed; execution may continue"
+msg_custom "◆" "\\e[36m" "CUSTOM: custom message output"
+msg_debug "DEBUG: diagnostic detail"
+msg_url "🌐" "Service URL" "https://example.com"
+msg_separator "End of message examples"
 
 printf '\nFATAL: operation terminates the calling process\n'
 fatal_status=0
@@ -35,9 +41,19 @@ cat "$tmp/fatal.out"
 	exit 1
 }
 
-grep -q '\[FATAL\] FATAL: unrecoverable operation failure' "$_CS_RUN_LOG" || {
-	printf 'FAIL fatal message was not logged with FATAL severity\n' >&2
-	exit 1
-}
+for expected in \
+	'[INFO] INFO: operation started' \
+	'[OK] OK: operation completed' \
+	'[WARN] WARN: optional operation was skipped' \
+	'[ERROR] ERROR: operation failed; execution may continue' \
+	'CUSTOM: custom message output' \
+	'[DEBUG] DEBUG: diagnostic detail' \
+	'Service URL: https://example.com' \
+	'[FATAL] FATAL: unrecoverable operation failure'; do
+	grep -Fq "$expected" "$_CS_RUN_LOG" || {
+		printf 'FAIL expected log entry: %s\n' "$expected" >&2
+		exit 1
+	}
+done
 
-printf '\nPASS all message types displayed; msg_fatal exited with status %s\n' "$fatal_status"
+printf '\nPASS all public message functions displayed; msg_fatal exited with status %s\n' "$fatal_status"
