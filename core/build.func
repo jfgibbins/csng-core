@@ -140,18 +140,6 @@ _csng_probe_collect() {
 	done
 }
 
-_csng_probe_read() {
-	local name="${1:?probe name}" rc="${_CSNG_PROBE_STATUS[${1:-}]:-}"
-	[[ "$rc" == "0" ]] || return 1
-	printf '%s\n' "${_CSNG_PROBE_OUTPUT[$name]}"
-}
-
-_csng_probe_rc() {
-	local name="${1:?probe name}"
-	[[ -n "${_CSNG_PROBE_STATUS[$name]+x}" ]] || return 1
-	printf '%s\n' "${_CSNG_PROBE_STATUS[$name]}"
-}
-
 # Terminate and reap all probe supervisors before removing their files.
 _csng_probe_cleanup() {
 	local pid
