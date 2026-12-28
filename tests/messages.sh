@@ -8,7 +8,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 export VERBOSE=yes
 export _CS_RUN_LOG="$tmp/messages.log"
-unset dev_mode DEV_MODE_TIMING DEV_MODE_PAUSE
+unset dev_mode debug_mode DEV_MODE_TIMING DEV_MODE_PAUSE
 
 source "$CORE_ROOT/shared/msg.func"
 source "$CORE_ROOT/dev-mode.func"
@@ -32,15 +32,25 @@ assert_not_logged() {
 printf '\nMessage function tests\n'
 printf '%s\n' '======================'
 
-# Debug is silent outside developer mode and available within it.
-msg_debug "suppressed diagnostic"
-assert_not_logged "[DEBUG] suppressed diagnostic"
+# Debug output is selected by section, independently of dev_mode.
+parse_debug_mode
+msg_debug build "suppressed diagnostic"
+assert_not_logged "[DEBUG][build] suppressed diagnostic"
 
-dev_mode=debug
-parse_dev_mode
-[[ "$DEV_MODE_DEBUG" == true ]] || fail "dev_mode=debug was not parsed"
-msg_debug "developer diagnostic"
-assert_log "[DEBUG] developer diagnostic"
+debug_mode=build
+parse_debug_mode
+csng_debug_enabled build || fail "debug_mode=build did not enable build diagnostics"
+csng_debug_enabled network && fail "debug_mode=build unexpectedly enabled network diagnostics"
+msg_debug build "build diagnostic"
+msg_debug network "suppressed network diagnostic"
+assert_log "[DEBUG][build] build diagnostic"
+assert_not_logged "[DEBUG][network] suppressed network diagnostic"
+
+debug_mode=all
+parse_debug_mode
+csng_debug_enabled network || fail "debug_mode=all did not enable every section"
+msg_debug network "all-sections diagnostic"
+assert_log "[DEBUG][network] all-sections diagnostic"
 
 # INFO opens a step; OK closes it at the same informational workflow level.
 msg_info "operation started"
