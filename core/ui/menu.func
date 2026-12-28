@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_UI_MENU_LOADED:-}" ]] && return 0
+_CSNG_UI_MENU_LOADED=1
+
+# UI menu module placeholder; implementation is pending.
