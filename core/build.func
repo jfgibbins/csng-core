@@ -52,6 +52,7 @@ fi
 # Drop sudo's inherited identity before any background process or downloader starts.
 unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
 
+# ── 5. Manage asynchronous Proxmox probes ──────────────────────────────────────
 # Proxmox host commands are slow Perl entry points. Start them once in the
 # background while the remaining engine modules are fetched and sourced.
 declare -gA _CSNG_PROBE_PIDS=()
@@ -158,7 +159,7 @@ _csng_probe_traps_restore() {
 	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM _CSNG_PROBE_OLD_EXIT
 }
 
-# ── 5. Define engine module loading helpers ────────────────────────────────────
+# ── 6. Define engine module loading helpers ────────────────────────────────────
 # Engine modules are restricted to .func files under core/.
 _csng_engine_path() {
 	local rel="${1:-}"
@@ -323,7 +324,7 @@ _csng_source_func() {
 	return "$rc"
 }
 
-# ── 6. Load engine modules ────────────────────────────────────────────────────
+# ── 7. Load engine modules ────────────────────────────────────────────────────
 # Keep the module list in load order; the same list drives prefetch and sourcing.
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
@@ -366,7 +367,7 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 done
 unset _csng_module
 
-# ── 6. Finish engine initialization ────────────────────────────────────────────
+# ── 8. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
 _csng_probe_collect
 _csng_probe_cleanup
@@ -377,14 +378,14 @@ if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
 	unset _CSNG_PREFETCH_ROOT
 fi
 
-# ── 7. Resolve execution context and complete bootstrap ────────────────────────
+# ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
 csng_platform_detect >/dev/null
 csng_runtime_os_detect || true
 _CSNG_BOOTSTRAP_COMPLETE=1
 export _CSNG_BOOTSTRAP_COMPLETE
 
-# ── 8. Structured build report ─────────────────────────────────────────────────
+# ── 10. Structured build report ─────────────────────────────────────────────────
 _csng_build_report() {
 	[[ ",${dev_mode:-}," == *,build,* ]] || return 0
 	local value name
