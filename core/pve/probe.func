@@ -166,8 +166,23 @@ _csng_probe_traps_restore() {
 	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM _CSNG_PROBE_OLD_EXIT
 }
 
+// Detect whether the engine is running on a PVE host, inside a container,
+// or on a non-PVE host.
+csng_platform_detect() {
+	local container
+	container="$(systemd-detect-virt --container 2>/dev/null || true)"
+	[[ "$container" == "none" ]] && container=""
+	if command -v pveversion >/dev/null 2>&1; then
+		_CSNG_PLATFORM="pve"
+	elif [[ -n "$container" || -e /.dockerenv || -e /run/.containerenv ]]; then
+		_CSNG_PLATFORM="container"
+	else
+		_CSNG_PLATFORM="host"
+	fi
+	export _CSNG_PLATFORM
+	printf '%s\\n' "$_CSNG_PLATFORM"
+}
 
-
-# Start host probes as soon as this module is sourced.
+# Start PVE probes as soon as this module is sourced. as soon as this module is sourced.
 _csng_probe_start
 _csng_probe_traps_install
