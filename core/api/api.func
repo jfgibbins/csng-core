@@ -3,4 +3,5 @@
 [[ -n "${_CSNG_API_LOADED:-}" ]] && return 0
 _CSNG_API_LOADED=1
 
-# API module placeholder; implementation is pending.
+# API module placeholder.
+# API functionality is not implemented in csng-core.
