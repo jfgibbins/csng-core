@@ -269,6 +269,11 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 done
 unset _csng_module
 
+# Populate host facts and resolve the execution context after backend modules load.
+csng_host_probe
+csng_platform_detect >/dev/null
+csng_guest_os_detect || true
+
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
 	rm -rf -- "$_CSNG_PREFETCH_ROOT"
 	unset _CSNG_PREFETCH_ROOT
