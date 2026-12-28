@@ -333,7 +333,7 @@ _csng_prefetch() {
 		scripts) base="${CSNG_SCRIPTS_URL%/}" ;;
 		*) return 2 ;;
 	esac
-	local args=() pending=()
+	local args=() pending=() parent
 	for rel in "$@"; do
 		_csng_repo_path "$repo" "$rel" || return 2
 		if ! _csng_repo_local_path "$repo" "$rel" >/dev/null 2>&1; then
@@ -350,7 +350,9 @@ _csng_prefetch() {
 	done
 	[[ -n "$dir" ]] || return 1
 	for rel in "${pending[@]}"; do
-		mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
+		parent="${rel%/*}"
+		[[ "$parent" == "$rel" ]] && parent="."
+		mkdir -p "$dir/$parent" || { rm -rf -- "$dir"; return 1; }
 		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
 	start="$(date +%s%3N 2>/dev/null || printf '0')"
@@ -367,6 +369,15 @@ _csng_prefetch() {
 	[[ "$repo" == core ]] && _CSNG_PREFETCH_ROOT="$dir"
 	_csng_net_log "prefetch $fetched/$total" "$((end - start))" "$repo"
 	return 0
+}
+
+_csng_prefetch_cleanup() {
+	local repo
+	for repo in "${!_CSNG_PREFETCH_ROOTS[@]}"; do
+		rm -rf -- "${_CSNG_PREFETCH_ROOTS[$repo]}"
+	done
+	_CSNG_PREFETCH_ROOTS=()
+	unset _CSNG_PREFETCH_ROOT
 }
 
 _csng_source_func() {
@@ -491,13 +502,8 @@ _csng_probe_cleanup
 _csng_probe_traps_restore
 if (("${#_CSNG_PREFETCH_ROOTS[@]}" > 0)); then
 	_CSNG_PREFETCH_REPORT_ROOT="${_CSNG_PREFETCH_ROOTS[core]:-}"
-	for _csng_prefetch_repo in "${!_CSNG_PREFETCH_ROOTS[@]}"; do
-		rm -rf -- "${_CSNG_PREFETCH_ROOTS[$_csng_prefetch_repo]}"
-	done
-	_CSNG_PREFETCH_ROOTS=()
-	unset _CSNG_PREFETCH_ROOT
+	_csng_prefetch_cleanup
 fi
-unset _csng_prefetch_repo
 
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
