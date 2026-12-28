@@ -25,10 +25,11 @@ csng_pve_probe_rc() {
 }
 
 csng_pve_storage_status() {
-	local content="${1:-}"
+	local content="${1:-}" node
+	node="$(hostname)"
 	case "$content" in
-		rootdir|vztmpl) _csng_probe_read "pvesm_$content" || pvesm status -content "$content" ;;
-		"") _csng_probe_read pvesm || pvesm status ;;
+		rootdir|vztmpl) _csng_probe_read "storage_$content" || pvesh get "/nodes/$node/storage" --content "$content" --human-readable 1 ;;
+		"") _csng_probe_read storage || pvesh get "/nodes/$node/storage" --human-readable 1 ;;
 		*) return 2 ;;
 	esac
 }
