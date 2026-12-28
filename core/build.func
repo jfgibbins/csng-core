@@ -400,8 +400,8 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 			_csng_failure_source="$_CSNG_PREFETCH_ROOT/$_csng_module"
 		fi
 
-		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_fatal >/dev/null 2>&1; then
-			msg_fatal "Unable to load required engine module: $_csng_module; source: ${_csng_failure_source:-remote fetch or source}; URL: $_csng_failure_url; status: $_csng_rc" "$_csng_rc"
+		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_emerg >/dev/null 2>&1; then
+			msg_emerg "Unable to load required engine module: $_csng_module; source: ${_csng_failure_source:-remote fetch or source}; URL: $_csng_failure_url; status: $_csng_rc" "$_csng_rc"
 		fi
 		_csng_boot_fatal \
 			"Unable to load required engine module" \
@@ -495,4 +495,4 @@ _csng_build_report
 unset _CSNG_PREFETCH_REPORT_ROOT
 
 # Explicit opt-in for visually checking the public fatal-message path.
-[[ "${CSNG_DEMO_FATAL:-0}" == "1" ]] && msg_fatal "Demonstration fatal error from core/build.func" 23
+[[ "${CSNG_DEMO_FATAL:-0}" == "1" ]] && msg_emerg "Demonstration fatal error from core/build.func" 23
