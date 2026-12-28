@@ -84,7 +84,7 @@ unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
 # background while the remaining engine modules are fetched and sourced.
 _csng_probe_start() {
 	local base dir="" name
-	local names=(pveversion storage storage_rootdir storage_vztmpl pveam nextid)
+	local names=(pveversion storage storage_rootdir storage_vztmpl storage_images storage_iso pveam nextid)
 	command -v pveversion > /dev/null 2>&1 || return 0
 	command -v timeout > /dev/null 2>&1 || return 0
 	[[ "$(id -u)" == "0" ]] || return 0
@@ -104,6 +104,10 @@ _csng_probe_start() {
 	_CSNG_PROBE_PIDS[storage_rootdir]=$!
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl > "${dir}/storage_vztmpl.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[storage_vztmpl]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content images > "${dir}/storage_images.out" 2> /dev/null &
+	_CSNG_PROBE_PIDS[storage_images]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content iso -enabled 1 > "${dir}/storage_iso.out" 2> /dev/null &
+	_CSNG_PROBE_PIDS[storage_iso]=$!
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system > "${dir}/pveam.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveam]=$!
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get /cluster/nextid > "${dir}/nextid.out" 2> /dev/null &
@@ -114,7 +118,7 @@ _csng_probe_start() {
 
 _csng_probe_collect() {
 	local name pid rc
-	local names=(pveversion storage storage_rootdir storage_vztmpl pveam nextid)
+	local names=(pveversion storage storage_rootdir storage_vztmpl storage_images storage_iso pveam nextid)
 	for name in "${names[@]}"; do
 		[[ -n "${_CSNG_PROBE_DIR:-}" && -f "${_CSNG_PROBE_DIR}/${name}.out" ]] || continue
 		pid="${_CSNG_PROBE_PIDS[$name]:-}"
@@ -647,7 +651,7 @@ _csng_build_report() {
 	value="$(csng_pve_version 2> /dev/null)" && printf '  Version:           %s\n' "$value" || printf '  Version:           unavailable (probe rc %s)\n' "$(csng_pve_probe_rc pveversion 2> /dev/null || printf 'unknown')"
 	printf '  Next guest ID:     %s\n' "$(csng_pve_nextid 2> /dev/null || printf unavailable)"
 	printf '\nStorage\n'
-	for name in storage storage_rootdir storage_vztmpl; do
+	for name in storage storage_rootdir storage_vztmpl storage_images storage_iso; do
 		printf '  %s (rc %s):\n' "$name" "$(csng_pve_probe_rc "$name" 2> /dev/null || printf 'not queried')"
 		csng_pve_probe_read "$name" 2> /dev/null | sed 's/^/    /' || printf '    unavailable\n'
 	done
