@@ -31,8 +31,6 @@ parse_dev_mode() {
 			msg_warn "Unknown dev_mode '$mode' — known modes: ${_CSNG_DEV_MODE_FLAGS[*]}"
 		fi
 	done
-
-	[[ "${DEV_MODE_TRACE:-false}" == true ]] && set -x
 }
 
 # Parse the comma-separated diagnostic sections independently from dev_mode.
