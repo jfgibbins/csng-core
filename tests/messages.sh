@@ -8,6 +8,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 export VERBOSE=yes
 export _CS_RUN_LOG="$tmp/messages.log"
+: > "$_CS_RUN_LOG"
 unset dev_mode debug_mode DEV_MODE_TIMING DEV_MODE_PAUSE
 
 source "$CORE_ROOT/shared/msg.func"
@@ -59,6 +60,57 @@ msg_ok "operation completed"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_ok did not close the message block"
 assert_log "[INFO] operation started"
 assert_log "[OK] operation completed"
+
+# Timing uses the debug prefix and stays inline with the completed message.
+DEV_MODE_TIMING=true
+_dev_step_start "timed completion"
+timing_output="$(msg_ok "timed completion")"
+[[ "$timing_output" == *"[DEBUG][timing] +"*" ms "* "timed completion"* ]] ||
+	fail "timing prefix was not formatted inline with msg_ok"
+[[ "$timing_output" != *msg_info "warning step"
+msg_warn "optional operation was skipped"
+[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
+assert_log "[WARN] optional operation was skipped"
+
+msg_info "error step"
+msg_error "operation failed; execution may continue"
+[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
+[[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
+assert_log "[ERROR] operation failed; execution may continue"
+
+# Remaining syslog severity tiers.
+msg_alert "immediate attention required"
+msg_crit "critical condition"
+msg_notice "significant event"
+assert_log "[ALERT] immediate attention required"
+assert_log "[CRITICAL] critical condition"
+assert_log "[NOTICE] significant event"
+
+# Presentation helpers are not severity levels.
+msg_custom "◆" '\e[36m' "custom message output"
+msg_url "🌐" "Service URL" "https://example.com"
+msg_separator "End of message examples"
+assert_log "custom message output"
+assert_log "Service URL: https://example.com"
+assert_not_logged "[CUSTOM]"
+
+# EMERG is fatal and preserves the requested exit status.
+fatal_status=0
+(
+	msg_emerg "unrecoverable operation failure" 23
+) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
+
+[[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
+grep -Fq "[EMERG] unrecoverable operation failure" "$_CS_RUN_LOG" || fail "msg_emerg did not log at EMERG severity"
+
+# The retired names must not be part of the public message API.
+declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
+declare -F msg_dev >/dev/null && fail "retired msg_dev function still exists"
+
+printf '\nPASS message lifecycle, severity tiers, developer gating, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
+\n'* ]] ||
+	fail "timing prefix and msg_ok output were split across lines"
+unset DEV_MODE_TIMING
 
 # Warning and error terminate the active step display.
 msg_info "warning step"
