@@ -446,6 +446,20 @@ msg_custom() {
 
 	_msg_block_resume
 }
+# Emit a developer-only notification through the shared message path.
+msg_dev() {
+	[[ -n "${dev_mode:-}" ]] || return 0
+	_cs_reattach_output
+
+	local msg="$*"
+	[[ -n "$msg" ]] || return 0
+
+	stop_spinner
+	_msg_print "${SEARCH:-🔧}" "[DEV] $msg" "${DGN:-}"
+	log_msg "[DEV] $msg"
+	_msg_block_resume
+}
+
 msg_debug() {
 	[[ "${var_full_verbose:-0}" == "1" ]] || return 0
 	[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
