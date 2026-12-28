@@ -201,17 +201,6 @@ _csng_fetch_text() {
 	csng_fetch core "$1"
 }
 
-_csng_engine_path() {
-	local rel="${1:-}"
-	[[ "$rel" == core/*.func ]] || return 1
-	_csng_repo_path core "$rel"
-}
-
-_csng_local_path() {
-	_csng_engine_path "${1:-}" || return 2
-	_csng_repo_local_path core "$1"
-}
-
 # dev_mode=net records every remote fetch through the common downloader.
 
 _csng_net_log() {
