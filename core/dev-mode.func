@@ -9,7 +9,7 @@ _CSNG_DEV_MODE_LOADED=1
 
 # net is consumed directly by build.func during the pre-module fetch phase.
 # All other modes are parsed once the engine modules have loaded.
-_CSNG_DEV_MODE_FLAGS=(net timing trace debug build)
+_CSNG_DEV_MODE_FLAGS=(net timing trace)
 
 parse_dev_mode() {
 	local mode flag
@@ -32,6 +32,44 @@ parse_dev_mode() {
 		fi
 	done
 
-	[[ "${DEV_MODE_DEBUG:-false}" == true ]] && msg_debug "Developer diagnostics enabled"
 	[[ "${DEV_MODE_TRACE:-false}" == true ]] && set -x
+}
+
+# Parse the comma-separated diagnostic sections independently from dev_mode.
+declare -ga _CSNG_DEBUG_MODE_SECTIONS=()
+DEBUG_MODE_ALL=false
+
+parse_debug_mode() {
+	local section
+	local -a sections=()
+
+	_CSNG_DEBUG_MODE_SECTIONS=()
+	DEBUG_MODE_ALL=false
+	[[ -n "${debug_mode:-}" ]] || return 0
+	IFS=',' read -ra sections <<< "$debug_mode"
+
+	for section in "${sections[@]}"; do
+		section="${section//[[:space:]]/}"
+		section="${section,,}"
+		[[ -n "$section" ]] || continue
+		if [[ "$section" == all ]]; then
+			DEBUG_MODE_ALL=true
+			_CSNG_DEBUG_MODE_SECTIONS=()
+			return 0
+		fi
+		[[ "$section" =~ ^[a-z][a-z0-9_-]*$ ]] || {
+			msg_warn "Ignoring invalid debug_mode section '$section'"
+			continue
+		}
+		_CSNG_DEBUG_MODE_SECTIONS+=("$section")
+	done
+}
+
+csng_debug_enabled() {
+	local section="${1,,}" selected
+	[[ "${DEBUG_MODE_ALL:-false}" == true ]] && return 0
+	for selected in "${_CSNG_DEBUG_MODE_SECTIONS[@]:-}"; do
+		[[ "$selected" == "$section" ]] && return 0
+	done
+	return 1
 }
