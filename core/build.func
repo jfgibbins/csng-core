@@ -412,6 +412,7 @@ _csng_source_func() {
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
 	core/dev-mode.func
+	core/init.func
 	core/debug-trap.func
 	core/runtime.func
 	core/pve/lxc.func
@@ -473,10 +474,8 @@ export _CSNG_TIMING_START
 parse_dev_mode
 parse_debug_mode
 
-# Initialize shared terminal state once for every consumer of the engine.
-color
-formatting
-icons
+# Initialize shared functions and terminal state once for every consumer.
+load_functions
 
 csng_debug_trap_install
 
