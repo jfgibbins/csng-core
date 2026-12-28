@@ -24,7 +24,18 @@ _CSNG_LOADED_MODULES+=(core/dev-mode.func)
 _csng_source_func core/debug-trap.func || return $?
 _CSNG_LOADED_MODULES+=(core/debug-trap.func)
 
-load_functions
+# temp from core.func
+load_functions() {
+	[[ -n "${__FUNCTIONS_LOADED:-}" ]] && return
+	__FUNCTIONS_LOADED=1
+	color
+	formatting
+	icons
+	default_vars
+	set_std_mode
+}
+# load_functions
+
 catch_errors
 
 # ==============================================================================
