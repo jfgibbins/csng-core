@@ -475,6 +475,7 @@ _csng_build_report() {
 	printf '  Modules:\n'
 	for name in "${_CSNG_LOADED_MODULES[@]}"; do printf '    [loaded] %s\n' "$name"; done
 	printf '  Dev modes:         %s\n' "${dev_mode:-<none>}"
+	printf '  Debug sections:    %s\n' "${debug_mode:-<none>}"
 	printf '\nRuntime\n'
 	printf '  OS:                %s\n' "${_CSNG_RUNTIME_OS:-<unavailable>}"
 	printf '  OS version:        %s\n' "${_CSNG_RUNTIME_OS_VERSION:-<unavailable>}"
