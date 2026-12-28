@@ -350,16 +350,16 @@ _csng_source_func() {
 	return "$rc"
 }
 
-# ── 6. Load PVE probes ────────────────────────────────────────────────────────
-# Source starts host probes before the remaining engine modules are prefetched.
+# ── 6. Load PVE platform ────────────────────────────────────────────────────────
+# Source initializes platform detection and starts PVE probes before remaining engine modules are prefetched.
 _CSNG_LOADED_MODULES=()
-_csng_source_func core/pve/probe.func || {
+_csng_source_func core/pve/platform.func || {
 	_csng_rc=$?
-	_csng_boot_fatal "Unable to load required engine module" "PVE probe initialization" \
-		"core/pve/probe.func" "" "${CSNG_CORE_URL}/core/pve/probe.func" "$_csng_rc"
+	_csng_boot_fatal "Unable to load required engine module" "PVE platform initialization" \
+		"core/pve/platform.func" "" "${CSNG_CORE_URL}/core/pve/platform.func" "$_csng_rc"
 	return "$_csng_rc"
 }
-_CSNG_LOADED_MODULES+=(core/pve/probe.func)
+_CSNG_LOADED_MODULES+=(core/pve/platform.func)
 
 # ── 7. Prefetch engine files and finish probes ─────────────────────────────────
 # The manifest is for prefetch only. Consumers source modules when required.
