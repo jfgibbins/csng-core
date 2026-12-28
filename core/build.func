@@ -534,7 +534,7 @@ _csng_source_func core/lxc/platform.func || {
 _CSNG_LOADED_MODULES+=(core/lxc/platform.func)
 
 # ── 8. Finish engine initialization ────────────────────────────────────────────
-# Materialize background probe results before removing their temporary files.
+# Materialize background probe results before removing their files.
 _csng_probe_collect
 
 _csng_probe_cleanup
@@ -621,7 +621,7 @@ export _CSNG_BOOTSTRAP_COMPLETE
 # ── 11. Structured build report ────────────────────────────────────────────────
 _csng_build_report() {
 	csng_debug_enabled build || return 0
-	local value name
+	local value name content
 	printf '\nCSNG Build Initialization\n'
 	printf '%s\n' '════════════════════════════════════════════════════'
 	printf '\nSources & Locations\n'
@@ -648,13 +648,16 @@ _csng_build_report() {
 	printf '\nPlatform\n'
 	printf '  Detected:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
 	printf '  LXC backend:       %s\n' "$(csng_pve_lxc_available && printf available || printf unavailable)"
+	printf '  VM backend:        %s\n' "$(csng_pve_vm_available && printf available || printf unavailable)"
 	printf '\nProxmox VE\n'
 	value="$(csng_pve_version 2> /dev/null)" && printf '  Version:           %s\n' "$value" || printf '  Version:           unavailable (probe rc %s)\n' "$(csng_pve_probe_rc pveversion 2> /dev/null || printf 'unknown')"
 	printf '  Next guest ID:     %s\n' "$(csng_pve_nextid 2> /dev/null || printf unavailable)"
 	printf '\nStorage\n'
 	for name in storage storage_rootdir storage_vztmpl storage_images storage_iso; do
+		content="${name#storage_}"
+		[[ "$name" == storage ]] && content=""
 		printf '  %s (rc %s):\n' "$name" "$(csng_pve_probe_rc "$name" 2> /dev/null || printf 'not queried')"
-		csng_pve_probe_read "$name" 2> /dev/null | sed 's/^/    /' || printf '    unavailable\n'
+		csng_pve_storage_status "$content" 2> /dev/null | sed 's/^/    /' || printf '    unavailable\n'
 	done
 	printf '\nTemplates & Allocation\n'
 	printf '  System templates (rc %s):\n' "$(csng_pve_probe_rc pveam 2> /dev/null || printf 'not queried')"
