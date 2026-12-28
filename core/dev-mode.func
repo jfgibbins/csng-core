@@ -73,3 +73,14 @@ csng_debug_enabled() {
 	done
 	return 1
 }
+
+# Apply the engine's standard output and shell-tracing mode after dev_mode
+# has been parsed.
+set_std_mode() {
+	STD="silent"
+
+	if [[ "${DEV_MODE_TRACE:-false}" == true ]]; then
+		set -x
+		export PS4='+(${BASH_SOURCE:-?}:${LINENO}): ${FUNCNAME[0]:+${FUNCNAME[0]}(): }'
+	fi
+}
