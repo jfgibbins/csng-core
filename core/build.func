@@ -352,10 +352,6 @@ _csng_source_func() {
 	return "$rc"
 }
 
-# ── 7. Prefetch engine files, load platform detection, and finish probes ───────
-# The manifest is for prefetch only. Consumers source modules when required.
-
-
 # ── 6. Load PVE probes ────────────────────────────────────────────────────────
 # Source starts host probes before the remaining engine modules are prefetched.
 _CSNG_LOADED_MODULES=()
