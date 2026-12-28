@@ -9,25 +9,26 @@ declare -gA _CSNG_PROBE_STATUS=()
 # Capture completed asynchronous probe results in memory so the temporary
 # directory can be removed at the end of Section 6.
 _csng_probe_collect() {
-	local name rc_file n
+	local name pid rc
 	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
 	for name in "${names[@]}"; do
 		[[ -n "${_CSNG_PROBE_DIR:-}" && -f "${_CSNG_PROBE_DIR}/${name}.out" ]] || continue
-		rc_file="${_CSNG_PROBE_DIR}/${name}.rc"
-		n=0
-		while [[ ! -f "$rc_file" ]]; do
-			((n++ < 1200)) || break
-			sleep 0.05
-		done
-		if [[ -f "$rc_file" ]]; then
-			rc="$(<"$rc_file")"
-			_CSNG_PROBE_STATUS["$name"]="$rc"
-			_CSNG_PROBE_OUTPUT["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.out")"
+		pid="${_CSNG_PROBE_PIDS[$name]:-}"
+		if [[ -n "$pid" ]]; then
+			rc=0
+			wait "$pid" || rc=$?
+			unset '_CSNG_PROBE_PIDS[$name]'
+			case "$rc" in
+				124|137) _CSNG_PROBE_STATUS["$name"]="timeout" ;;
+				*) _CSNG_PROBE_STATUS["$name"]="$rc" ;;
+			esac
+		elif [[ -f "${_CSNG_PROBE_DIR}/${name}.rc" ]]; then
+			_CSNG_PROBE_STATUS["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.rc")"
 		else
-			_CSNG_PROBE_STATUS["$name"]="timeout"
-			_CSNG_PROBE_OUTPUT["$name"]=""
+			continue
 		fi
-	done
+		_CSNG_PROBE_OUTPUT["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.out")"
+	 done
 }
 
 _csng_probe_read() {
