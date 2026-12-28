@@ -1,1 +1,12 @@
 #!/usr/bin/env bash
+
+# PVE LXC backend availability is distinct from generic host/container detection.
+csng_pve_lxc_available() {
+	[[ "${_CSNG_PLATFORM:-$(csng_platform_detect)}" == "pve" ]] &&
+		command -v pct >/dev/null 2>&1
+}
+
+# Return the PVE version captured during asynchronous host initialization.
+csng_pve_version() {
+	_csng_probe_read pveversion || pveversion 2>/dev/null
+}
