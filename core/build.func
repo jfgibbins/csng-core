@@ -568,7 +568,7 @@ _csng_build_report() {
 	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
 	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
-		printf '\nEngine\n'
+	printf '\nEngine\n'
 	printf '  Initialization:    %s\n' "${_CSNG_BOOTSTRAP_COMPLETE:+complete}"
 	printf '  Modules:\n'
 	for name in "${_CSNG_LOADED_MODULES[@]}"; do printf '    [loaded] %s\n' "$name"; done
@@ -599,6 +599,3 @@ _csng_build_report() {
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 _csng_build_report
-
-# Explicit opt-in for visually checking the public fatal-message path.
-[[ "${CSNG_DEMO_FATAL:-0}" == "1" ]] && msg_emerg "Demonstration fatal error from core/build.func" 23
