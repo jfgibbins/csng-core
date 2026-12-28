@@ -15,6 +15,33 @@ _CSNG_CORE_DEFAULT_URL="${_CSNG_CORE_DEFAULT_URL:-https://raw.githubusercontent.
 CSNG_SCRIPTS_URL="${CSNG_SCRIPTS_URL:-$_CSNG_SCRIPTS_DEFAULT_URL}"
 CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 
+
+# ── Persistent engine state ───────────────────────────────────────────────────
+# Long-lived values shared by the initialization sections.
+declare -gA _CSNG_PROBE_PIDS=()
+declare -gA _CSNG_PROBE_OUTPUT=()
+declare -gA _CSNG_PROBE_STATUS=()
+declare -gA _CSNG_PREFETCH_ROOTS=()
+_CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10)
+
+_CSNG_ENGINE_MODULES=(
+	core/shared/msg.func
+	core/api/api.func
+	core/core.func
+	core/error_handler.func
+	core/dev-mode.func
+	core/debug-trap.func
+	core/lxc/platform.func
+	core/host/validate.func
+	core/ui/validate.func
+	core/ui/defaults.func
+	core/ui/advanced.func
+	core/ui/menu.func
+	core/ui/build-ui.func
+	core/pve/backend.func
+)
+
+
 # ==============================================================================
 # ROOT RESOLUTION
 # ==============================================================================
@@ -55,7 +82,6 @@ unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
 # ── 5. Manage asynchronous Proxmox probes ──────────────────────────────────────
 # Proxmox host commands are slow Perl entry points. Start them once in the
 # background while the remaining engine modules are fetched and sourced.
-declare -gA _CSNG_PROBE_PIDS=()
 _csng_probe_start() {
 	local base dir="" name
 	local names=(pveversion storage storage_rootdir storage_vztmpl pveam nextid)
@@ -85,8 +111,6 @@ _csng_probe_start() {
 }
 
 # Capture completed asynchronous PVE probe results before removing their files.
-declare -gA _CSNG_PROBE_OUTPUT=()
-declare -gA _CSNG_PROBE_STATUS=()
 
 _csng_probe_collect() {
 	local name pid rc
@@ -227,6 +251,10 @@ _csng_boot_fatal() {
 	return "$rc"
 }
 
+# Start probes before repository prefetch and module loading.
+_csng_probe_start
+_csng_probe_traps_install
+
 # ── 6. Define repository fetch and engine module loading helpers ──────────────
 # Repository paths are relative to the selected source root; no directory or
 # extension allowlist is imposed on general fetches.
@@ -242,7 +270,6 @@ _csng_repo_path() {
 	esac
 }
 
-declare -gA _CSNG_PREFETCH_ROOTS=()
 
 _csng_repo_local_path() {
 	local repo="${1:?repository required}" rel="${2:?relative path required}" root candidate prefetch_root
@@ -330,7 +357,6 @@ _csng_local_path() {
 }
 
 # dev_mode=net records every remote fetch through the common downloader.
-_CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10)
 
 _csng_net_log() {
 	[[ ",${dev_mode:-}," == *,net,* ]] || return 0
@@ -476,25 +502,7 @@ _csng_source_func() {
 
 # ── 7. Prefetch engine files and source the platform detector ─────────────────
 # The manifest is for prefetch only. Consumers source modules when required.
-_CSNG_ENGINE_MODULES=(
-	core/shared/msg.func
-	core/api/api.func
-	core/core.func
-	core/error_handler.func
-	core/dev-mode.func
-	core/debug-trap.func
-	core/lxc/platform.func
-	core/host/validate.func
-	core/ui/validate.func
-	core/ui/defaults.func
-	core/ui/advanced.func
-	core/ui/menu.func
-	core/ui/build-ui.func
-	core/pve/backend.func
-)
 
-_csng_probe_start
-_csng_probe_traps_install
 
 # A complete readable local module set needs no network prefetch. Otherwise,
 # retain fetched files for later on-demand sourcing by downstream consumers.
@@ -555,7 +563,6 @@ if [[ "${_CSNG_PLATFORM:-}" == "container" ]]; then
 	export var_os var_version
 fi
 unset _csng_os_key _csng_os_value
-
 # Emit a partial build report when initialization fails before dev-mode loads.
 _csng_build_report_failure() {
 	local stage="${1:-initialization}" module="${2:-}" name
