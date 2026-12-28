@@ -38,3 +38,18 @@ run_preflight() {
 maxkeys_check() {
 	:
 }
+
+# ==============================================================================
+# 3. Source validation, defaults, advanced UI, and menu modules
+# ==============================================================================
+
+_csng_source_func core/host/validate.func || return $?
+_CSNG_LOADED_MODULES+=(core/host/validate.func)
+_csng_source_func core/ui/validate.func || return $?
+_CSNG_LOADED_MODULES+=(core/ui/validate.func)
+_csng_source_func core/ui/defaults.func || return $?
+_CSNG_LOADED_MODULES+=(core/ui/defaults.func)
+_csng_source_func core/ui/advanced.func || return $?
+_CSNG_LOADED_MODULES+=(core/ui/advanced.func)
+_csng_source_func core/ui/menu.func || return $?
+_CSNG_LOADED_MODULES+=(core/ui/menu.func)
