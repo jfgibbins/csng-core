@@ -12,22 +12,22 @@ _CSNG_BUILD_UI_LOADED=1
 # ==============================================================================
 
 # Implemented with custom CSNG source file
-_csng_source_func core/shared/msg.func || return $?
+_csng_source_repo_file core core/shared/msg.func || return $?
 _CSNG_LOADED_MODULES+=(core/shared/msg.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
-_csng_source_func core/core.func || return $?
+_csng_source_repo_file core core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
-_csng_source_func core/error_handler.func || return $?
+_csng_source_repo_file core core/error_handler.func || return $?
 _CSNG_LOADED_MODULES+=(core/error_handler.func)
 # Implemented with custom CSNG source file - Partial implementation
-_csng_source_func core/dev-mode.func || return $?
+_csng_source_repo_file core core/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev-mode.func)
 # Implemented with custom CSNG source file
-_csng_source_func core/debug-trap.func || return $?
+_csng_source_repo_file core core/debug-trap.func || return $?
 _CSNG_LOADED_MODULES+=(core/debug-trap.func)
 # Placeholder only
-_csng_source_func core/api/api.func || return $?
+_csng_source_repo_file core core/api/api.func || return $?
 _CSNG_LOADED_MODULES+=(core/api/api.func)
 
 # temp from core.func
@@ -62,17 +62,17 @@ maxkeys_check() {
 # ==============================================================================
 
 # Implemented with CS default source file
-_csng_source_func core/host/validate.func || return $?
+_csng_source_repo_file core core/host/validate.func || return $?
 _CSNG_LOADED_MODULES+=(core/host/validate.func)
 # Implemented with CS default source file
-_csng_source_func core/ui/validate.func || return $?
+_csng_source_repo_file core core/ui/validate.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/validate.func)
 # Implemented with CS default source file
-_csng_source_func core/ui/defaults.func || return $?
+_csng_source_repo_file core core/ui/defaults.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/defaults.func)
 # Implemented with CS default source file
-_csng_source_func core/ui/advanced.func || return $?
+_csng_source_repo_file core core/ui/advanced.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/advanced.func)
 # Implemented with CS default source file
-_csng_source_func core/ui/menu.func || return $?
+_csng_source_repo_file core core/ui/menu.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/menu.func)
