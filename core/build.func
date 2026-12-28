@@ -194,8 +194,8 @@ _csng_boot_fatal() {
 _csng_repo_path() {
 	local rel="${2:-}"
 	[[ -n "$rel" && "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 2
-	case "/$rel/" in
-		*/../* | */./*) return 2 ;;
+	case "$rel" in
+		.|..|./*|../*|*/./*|*/../*|*/.|*/..) return 2 ;;
 	esac
 	case "$1" in
 		core|scripts) return 0 ;;
