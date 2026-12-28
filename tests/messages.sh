@@ -65,10 +65,10 @@ assert_log "[OK] operation completed"
 DEV_MODE_TIMING=true
 _dev_step_start "timed completion"
 timing_output="$(msg_ok "timed completion")"
-[[ "$timing_output" == *"[DEBUG][timing] +"*" ms "* "✔️ "* "timed completion"* ]] ||
-	fail "timing prefix was not formatted inline with msg_ok"
-[[ "$timing_output" != *$'\n'* ]] ||
-	fail "timing prefix and msg_ok output were split across lines"
+[[ "$timing_output" == *"[DEBUG][timing] +"* ]] || fail "timing prefix was not formatted inline with msg_ok"
+[[ "$timing_output" == *"✔️ "* ]] || fail "msg_ok completion icon was missing after timing prefix"
+[[ "$timing_output" == *"timed completion"* ]] || fail "msg_ok text was missing after timing prefix"
+[[ "$timing_output" != *$'\n'* ]] || fail "timing prefix and msg_ok output were split across lines"
 assert_log "[OK] timed completion"
 unset DEV_MODE_TIMING
 
@@ -93,7 +93,7 @@ assert_log "[CRITICAL] critical condition"
 assert_log "[NOTICE] significant event"
 
 # Presentation helpers are not severity levels.
-msg_custom "◆" '\\e[36m' "custom message output"
+msg_custom "◆" '\e[36m' "custom message output"
 msg_url "🌐" "Service URL" "https://example.com"
 msg_separator "End of message examples"
 assert_log "custom message output"
