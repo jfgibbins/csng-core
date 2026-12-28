@@ -102,14 +102,10 @@ _csng_boot_fatal() {
 	printf '  Exit status:   %s\n' "$rc" >&2
 	printf '  Detail:        See the preceding loader or shell diagnostic for the underlying error.\n\n' >&2
 
-	_csng_probe_cleanup
-	_csng_probe_traps_restore
+	declare -F _csng_probe_cleanup > /dev/null && _csng_probe_cleanup
+	declare -F _csng_probe_traps_restore > /dev/null && _csng_probe_traps_restore
 	return "$rc"
 }
-
-# Start probes before repository prefetch and module loading.
-_csng_probe_start
-_csng_probe_traps_install
 
 # ── 5. Define repository fetch and engine module loading helpers ──────────────
 # Repository paths are relative to the selected source root; no directory or
@@ -360,7 +356,9 @@ _csng_source_func() {
 # The manifest is for prefetch only. Consumers source modules when required.
 
 
-# Load the PVE probe module before prefetch so host queries run concurrently.
+# ── 6. Load PVE probes ────────────────────────────────────────────────────────
+# Source starts host probes before the remaining engine modules are prefetched.
+_CSNG_LOADED_MODULES=()
 _csng_source_func core/pve/probe.func || {
 	_csng_rc=$?
 	_csng_boot_fatal "Unable to load required engine module" "PVE probe initialization" \
@@ -368,6 +366,9 @@ _csng_source_func core/pve/probe.func || {
 	return "$_csng_rc"
 }
 _CSNG_LOADED_MODULES+=(core/pve/probe.func)
+
+# ── 7. Prefetch engine files and finish probes ─────────────────────────────────
+# The manifest is for prefetch only. Consumers source modules when required.
 
 # A complete readable local module set needs no network prefetch. Otherwise,
 # retain fetched files for later on-demand sourcing by downstream consumers.
@@ -384,7 +385,6 @@ if ! _csng_local_modules_complete; then
 	_csng_prefetch core "${_CSNG_ENGINE_MODULES[@]}" || true
 fi
 
-_CSNG_LOADED_MODULES=()
 _csng_source_func core/lxc/platform.func || {
 	_csng_rc=$?
 	_csng_boot_fatal "Unable to load required engine module" "platform detection" \
@@ -398,7 +398,7 @@ _csng_probe_collect
 _csng_probe_cleanup
 _csng_probe_traps_restore
 
-# ── 9. Resolve execution context and complete bootstrap ───────────────────────
+# ── 8. Resolve execution context and complete bootstrap ───────────────────────
 csng_host_probe
 csng_platform_detect > /dev/null
 
@@ -456,7 +456,7 @@ _csng_build_report_failure() {
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 
-# ── 10. Load platform UI and backend modules ──────────────────────────────────
+# ── 9. Load platform UI and backend modules ──────────────────────────────────
 # Match the CS build sequence: UI initialization precedes the PVE backend.
 _csng_source_repo_file core core/ui/build-ui.func
 _csng_rc=$?
@@ -476,7 +476,7 @@ _CSNG_LOADED_MODULES+=(core/pve/backend.func)
 _CSNG_BOOTSTRAP_COMPLETE=1
 export _CSNG_BOOTSTRAP_COMPLETE
 
-# ── 11. Structured build report ────────────────────────────────────────────────
+# ── 10. Structured build report ────────────────────────────────────────────────
 _csng_build_report() {
 	csng_debug_enabled build || return 0
 	local value name content
