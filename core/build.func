@@ -110,7 +110,7 @@ _csng_probe_signal() {
 		TERM) saved="${_CSNG_PROBE_OLD_TERM:-}" ;;
 	esac
 	trap - "$signal"
-	[[ -n "$saved" ]] && eval "$saved"
+	[[ -n "$saved" ]] && eval "$saved" || true
 	kill -s "$signal" "$"
 }
 
@@ -136,7 +136,7 @@ _csng_probe_traps_restore() {
 			TERM) saved="${_CSNG_PROBE_OLD_TERM:-}" ;;
 		esac
 		trap - "$signal"
-		[[ -n "$saved" ]] && eval "$saved"
+		[[ -n "$saved" ]] && eval "$saved" || true
 	done
 	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM
 }
