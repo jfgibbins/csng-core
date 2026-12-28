@@ -3,4 +3,16 @@
 [[ -n "${_CSNG_CORE_FUNC_LOADED:-}" ]] && return 0
 _CSNG_CORE_FUNC_LOADED=1
 
-# Core utility module placeholder; implementation is pending.
+# Read successful probe output captured by the build bootstrap.
+_csng_probe_read() {
+	local name="${1:?probe name}" rc="${_CSNG_PROBE_STATUS[${1:-}]:-}"
+	[[ "$rc" == "0" ]] || return 1
+	printf '%s\n' "${_CSNG_PROBE_OUTPUT[$name]}"
+}
+
+# Return the recorded status for a completed probe.
+_csng_probe_rc() {
+	local name="${1:?probe name}"
+	[[ -n "${_CSNG_PROBE_STATUS[$name]+x}" ]] || return 1
+	printf '%s\n' "${_CSNG_PROBE_STATUS[$name]}"
+}
