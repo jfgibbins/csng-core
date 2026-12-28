@@ -104,4 +104,32 @@ check "SIGTERM removes probe directory" "yes" "$([[ ! -e "$probe_dir" ]] && echo
 probe_state="$(ps -o stat= -p "$probe_pid" 2>/dev/null || true)"
 check "SIGTERM terminates probe command" "dead" "$([[ -z "$probe_state" || "$probe_state" == Z* ]] && echo dead || echo alive)"
 
+
+# A module-source failure must also terminate outstanding probes and remove files.
+mkdir -p "$tmp/fail-core"
+cp -a "$CORE_DIR/core/." "$tmp/fail-core/"
+cat >"$tmp/fail-core/shared/msg.func" <<'EOF'
+printf '%s\n' "$_CSNG_PROBE_DIR" >"$PROBE_DIR_FILE"
+return 17
+EOF
+: >"$PROBE_PID_FILE"
+CSNG_CORE_ROOT="$tmp/fail-core" PATH="$tmp/slow-bin:$PATH" _CSNG_PROBE_TIMEOUT=30 \
+	bash -c 'source "$CORE_DIR/core/build.func"' &
+child_pid=$!
+for ((attempt=0; attempt<200; attempt++)); do
+	[[ -s "$PROBE_DIR_FILE" && -s "$PROBE_PID_FILE" ]] && break
+	sleep 0.05
+done
+[[ -s "$PROBE_DIR_FILE" && -s "$PROBE_PID_FILE" ]] || {
+	printf 'FAIL module failure probe startup marker was not created\n' >&2
+	kill "$child_pid" 2>/dev/null || true
+	wait "$child_pid" 2>/dev/null || true
+	exit 1
+}
+probe_dir="$(<"$PROBE_DIR_FILE")"
+child_status=0
+wait "$child_pid" || child_status=$?
+check "module load failure is returned" "17" "$child_status"
+check "module load failure removes probe directory" "yes" "$([[ ! -e "$probe_dir" ]] && echo yes || echo no)"
+
 printf 'Probe lifecycle integration passed\n'
