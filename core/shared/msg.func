@@ -391,32 +391,37 @@ msg_ok() {
 	_msg_block_resume
 }
 
-msg_warn() {
+# Emit a severity-classified message outside the informational step lifecycle.
+_msg_severity() {
+	local level="$1" symbol="$2" color_code="$3" msg="$4"
 	_cs_reattach_output
 	stop_spinner
 	_MSG_BLOCKS=()
-
-	local msg="$1"
-	_msg_print "${INFO:-ℹ️ }" "$msg" "$YWB" >&2
-	log_msg "[WARN] $msg"
-}
-
-msg_error() {
-	_cs_reattach_output
-	stop_spinner
-	_MSG_BLOCKS=()
-
-	local msg="$1" level="${2:-ERROR}"
-
-	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-
-	_msg_print "${CROSS:-✖️ }" "$msg" "$RD" >&2
+	[[ -z "$msg" ]] && return 0
+	_msg_print "$symbol" "$msg" "$color_code" >&2
 	log_msg "[$level] $msg"
 }
 
-# Report an unrecoverable error and terminate the current script.
+msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
+msg_crit()  { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
+
+msg_warn() {
+	_msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"
+}
+
+msg_error() {
+	local msg="$1" level="${2:-ERROR}"
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+	_msg_severity "$level" "${CROSS:-✖️ }" "$RD" "$msg"
+}
+
+msg_notice() {
+	_msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"
+}
+
+# Emergency is the highest syslog severity and terminates the current script.
 # The optional second argument is the process exit status.
-msg_fatal() {
+msg_emerg() {
 	local msg="${1:-Fatal error}" rc="${2:-1}"
 	if [[ "$rc" =~ ^[0-9]+$ ]]; then
 		rc=$((10#$rc))
@@ -424,10 +429,8 @@ msg_fatal() {
 	else
 		rc=1
 	fi
-
-	# Stop any active spinner before reporting or terminating.
 	stop_spinner
-	msg_error "$msg" FATAL
+	msg_error "$msg" EMERG
 	exit "$rc"
 }
 
@@ -446,25 +449,17 @@ msg_custom() {
 
 	_msg_block_resume
 }
-# Emit a developer-only notification through the shared message path.
-msg_dev() {
+# Debug output doubles as the developer notification channel.
+# It is enabled by dev_mode and carries no timing or wall-clock decoration.
+msg_debug() {
 	[[ -n "${dev_mode:-}" ]] || return 0
-	_cs_reattach_output
-
 	local msg="$*"
 	[[ -n "$msg" ]] || return 0
-
+	_cs_reattach_output
 	stop_spinner
-	_msg_print "${SEARCH:-🔧}" "[DEV] $msg" "${DGN:-}"
-	log_msg "[DEV] $msg"
+	_msg_print "${SEARCH:-🔧}" "[DEBUG] $msg" "${YWB}"
+	log_msg "[DEBUG] $msg"
 	_msg_block_resume
-}
-
-msg_debug() {
-	[[ "${var_full_verbose:-0}" == "1" ]] || return 0
-	[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
-	log_msg "[DEBUG] $*"
-	_msg_print "" "[$(date '+%F %T')] [DEBUG] $*" "${YWB}"
 }
 
 msg_url() {
