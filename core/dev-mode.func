@@ -82,3 +82,7 @@ set_std_mode() {
 		export PS4='+(${BASH_SOURCE:-?}:${LINENO}): ${FUNCNAME[0]:+${FUNCNAME[0]}(): }'
 	fi
 }
+
+# Initialize both configuration namespaces when this module is sourced.
+parse_dev_mode
+parse_debug_mode
