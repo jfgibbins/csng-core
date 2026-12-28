@@ -28,15 +28,15 @@ if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[
 fi
 [[ -n "${CSNG_CORE_ROOT:-}" ]] && export CSNG_CORE_ROOT
 
-# ── 4. Resolve scripts root ────────────────────────────────────────────────────
-# The scripts root is the build tier containing the invoking script (builds/<tier>).
+# ── 4. Resolve scripts repository root ────────────────────────────────────────
+# Build scripts live below <scripts-repo>/builds/<tier>/<type>/.
 if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
 	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
 	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
 		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" > /dev/null 2>&1 && pwd -P)" || _csng_dir=""
 		while [[ "$_csng_dir" != "/" ]]; do
-			if [[ "${_csng_dir%/*}" == */builds && -d "$_csng_dir/ct" && -d "$_csng_dir/install" && -d "$_csng_dir/vm" ]]; then
-				CSNG_SCRIPTS_ROOT="$_csng_dir"
+			if [[ "${_csng_dir##*/}" == builds ]]; then
+				CSNG_SCRIPTS_ROOT="$(cd -- "$_csng_dir/.." > /dev/null 2>&1 && pwd -P)"
 				break
 			fi
 			_csng_dir="$(cd -- "$_csng_dir/.." > /dev/null 2>&1 && pwd -P)" || break
@@ -188,44 +188,80 @@ _csng_boot_fatal() {
 	return "$rc"
 }
 
-# ── 6. Define engine module loading helpers ────────────────────────────────────
-# Engine modules are restricted to .func files under core/.
+# ── 6. Define repository fetch and engine module loading helpers ──────────────
+# Repository paths are relative to the selected source root; no directory or
+# extension allowlist is imposed on general fetches.
+_csng_repo_path() {
+	local rel="${2:-}"
+	[[ -n "$rel" && "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\\n'* && "$rel" != *$'\\r'* ]] || return 2
+	case "/$rel/" in
+		*/../* | */./*) return 2 ;;
+	esac
+	case "$1" in
+		core|scripts) return 0 ;;
+		*) return 2 ;;
+	esac
+}
+
+_csng_repo_local_path() {
+	local repo="${1:?repository required}" rel="${2:?relative path required}" root candidate
+	_csng_repo_path "$repo" "$rel" || return 2
+	case "$repo" in
+		core)
+			root="${CSNG_CORE_ROOT:-}"
+			rel="${rel#core/}"
+			;;
+		scripts) root="${CSNG_SCRIPTS_ROOT:-}" ;;
+	esac
+	[[ -n "$root" ]] || return 1
+	candidate="$root/$rel"
+	[[ -f "$candidate" && -r "$candidate" ]] || return 1
+	printf '%s\\n' "$candidate"
+}
+
+# Fetch arbitrary repository content to stdout. Local readable files take
+# precedence; missing files are downloaded from the selected repository URL.
+csng_fetch() {
+	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" file rc url
+	_csng_repo_path "$repo" "$rel" || {
+		printf 'CSNG: rejected %s repository path: %s\\n' "$repo" "$rel" >&2
+		return 2
+	}
+	if file="$(_csng_repo_local_path "$repo" "$rel")"; then
+		cat -- "$file"
+		return $?
+	else
+		rc=$?
+		((rc == 1)) || return "$rc"
+	fi
+	case "$repo" in
+		core) url="${CSNG_CORE_URL%/}/$rel" ;;
+		scripts) url="${CSNG_SCRIPTS_URL%/}/$rel" ;;
+	esac
+	_csng_download "$url"
+}
+
+_csng_fetch_text() {
+	csng_fetch core "$1"
+}
+
 _csng_engine_path() {
 	local rel="${1:-}"
-	[[ "$rel" != /* && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
-	case "/$rel/" in
-		*/../* | */./*) return 1 ;;
-	esac
-	case "$rel" in
-		core/*.func) return 0 ;;
-		*) return 1 ;;
-	esac
+	[[ "$rel" == core/*.func ]] || return 1
+	_csng_repo_path core "$rel"
 }
 
 _csng_local_path() {
-	local rel="${1:?relative engine path}" candidate
-	_csng_engine_path "$rel" || return 2
-	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
-		candidate="${CSNG_CORE_ROOT}/${rel#core/}"
-		if [[ -f "$candidate" && -r "$candidate" ]]; then
-			printf '%s\n' "$candidate"
-			return 0
-		fi
-	fi
-	candidate="${_CSNG_PREFETCH_ROOT:-}/$rel"
-	[[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$candidate" ]] || return 1
-	printf '%s\n' "$candidate"
+	_csng_engine_path "${1:-}" || return 2
+	_csng_repo_local_path core "$1"
 }
 
-# dev_mode=net records every remote fetch through the engine fetch resolver.
-# Read from $dev_mode directly, not from DEV_MODE_NET: parse_dev_mode runs
-# much later, and the first fetches happen before it.
-# Keep transport policy in one place so every module gets identical retries.
+# dev_mode=net records every remote fetch through the common downloader.
 _CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10)
 
 _csng_net_log() {
 	[[ ",${dev_mode:-}," == *,net,* ]] || return 0
-	printf '  [net] %-16s %8s ms  %s\n' "$1" "$2" "$3" >&2
+	printf '  [net] %-16s %8s ms  %s\\n' "$1" "$2" "$3" >&2
 }
 
 _csng_download() {
@@ -245,10 +281,10 @@ _csng_download() {
 		return "$rc"
 	fi
 	command -v wget > /dev/null 2>&1 || {
-		printf 'CSNG engine: curl or wget is required to load %s\n' "$url" >&2
+		printf 'CSNG: curl or wget is required to fetch %s\\n' "$url" >&2
 		return 127
 	}
-	local body start end rc=0
+	local start end
 	body="$(mktemp)" || return 1
 	start="$(date +%s%3N 2>/dev/null || printf '0')"
 	wget -qO "$body" "$url" || rc=$?
@@ -276,29 +312,20 @@ _csng_prefetch() {
 	shift
 	(( $# > 0 )) || return 2
 	command -v curl > /dev/null 2>&1 && _csng_curl_has_parallel || return 1
-
 	local args=()
 	for rel in "$@"; do
-		[[ "$rel" != /* && "$rel" != "." && "$rel" != ".." && "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 2
-		case "/$rel/" in
-			*/../* | */./*) return 2 ;;
-		esac
+		_csng_repo_path core "$rel" || return 2
 	done
-
 	for rel in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
 		[[ -d "$rel" && -w "$rel" ]] || continue
 		dir="$(mktemp -d "${rel}/csng-prefetch.XXXXXX" 2>/dev/null)" && break
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 1
-
 	for rel in "$@"; do
-		if [[ "$rel" == */* ]]; then
-			mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
-		fi
+		mkdir -p "$dir/${rel%/*}" || { rm -rf -- "$dir"; return 1; }
 		args+=(-o "$dir/$rel" "${base}/$rel")
 	done
-
 	total=$#
 	start="$(date +%s%3N 2>/dev/null || printf '0')"
 	curl -fsSL --parallel --parallel-immediate --parallel-max 8 "${_CSNG_CURL_RETRY[@]}" --max-time 60 "${args[@]}" 2>/dev/null || true
@@ -308,32 +335,15 @@ _csng_prefetch() {
 	((fetched > 0)) || { rm -rf -- "$dir"; return 1; }
 	end="$(date +%s%3N 2>/dev/null || printf '0')"
 	_csng_net_log "engine modules $fetched/$total" "$((end - start))" "prefetch"
-	printf '%s\n' "$dir"
-}
-
-_csng_fetch_text() {
-	local rel="${1:?relative engine path}" file rc
-	_csng_engine_path "$rel" || {
-		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
-		return 2
-	}
-	if file="$(_csng_local_path "$rel")"; then
-		cat -- "$file"
-		return
-	else
-		rc=$?
-		((rc == 1)) || return "$rc"
-	fi
-	_csng_download "${CSNG_CORE_URL}/$rel"
+	printf '%s\\n' "$dir"
 }
 
 _csng_source_func() {
 	local rel="${1:?relative engine path}" file tmp rc
 	_csng_engine_path "$rel" || {
-		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
+		printf 'CSNG engine: rejected module path: %s\\n' "$rel" >&2
 		return 2
 	}
-
 	if file="$(_csng_local_path "$rel")"; then
 		# shellcheck disable=SC1090
 		source "$file"
@@ -342,11 +352,10 @@ _csng_source_func() {
 		rc=$?
 		((rc == 1)) || return "$rc"
 	fi
-
 	tmp="$(mktemp)" || return 1
-	if ! _csng_download "${CSNG_CORE_URL}/$rel" > "$tmp"; then
+	if ! csng_fetch core "$rel" > "$tmp"; then
 		rm -f -- "$tmp"
-		printf 'CSNG engine: unable to fetch %s\n' "$rel" >&2
+		printf 'CSNG engine: unable to fetch %s\\n' "$rel" >&2
 		return 1
 	fi
 	# shellcheck disable=SC1090
