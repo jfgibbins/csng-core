@@ -9,7 +9,7 @@ _CSNG_DEV_MODE_LOADED=1
 
 # net is consumed directly by build.func during the pre-module fetch phase.
 # All other modes are parsed once the engine modules have loaded.
-_CSNG_DEV_MODE_FLAGS=(net timing trace debug)
+_CSNG_DEV_MODE_FLAGS=(net timing trace debug build)
 
 parse_dev_mode() {
 	local mode flag
