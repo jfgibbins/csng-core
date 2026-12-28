@@ -21,7 +21,7 @@ csng_debug_trap_dispatch() {
 	_CSNG_TIMING_TRAP_ACTIVE=1
 	now="${EPOCHREALTIME/[.,]/}"
 	elapsed_ms=$(((now - _CSNG_TIMING_START) / 1000))
-	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEBUG][timing] +${elapsed_ms} ms ${CL:-}"
+	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] +${elapsed_ms} ms ${CL:-}"
 	_CSNG_TIMING_TRAP_ACTIVE=0
 }
 
