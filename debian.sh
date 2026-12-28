@@ -5,4 +5,4 @@ _csng_core_sha="$(curl -fsSL -H 'Cache-Control: no-cache' "https://api.github.co
 [[ "$_csng_core_sha" =~ ^[0-9a-f]{40}$ ]]
 
 CSNG_CORE_URL="https://raw.githubusercontent.com/jfgibbins/csng-core/${_csng_core_sha}" \
-	bash -c "$(curl -fsSL -H 'Cache-Control: no-cache' "https://raw.githubusercontent.com/jfgibbins/csng-core/${_csng_core_sha}/builds/prod/ct/test.sh")"
+	bash -c "$(curl -fsSL -H 'Cache-Control: no-cache' "https://raw.githubusercontent.com/jfgibbins/csng-core/${_csng_core_sha}/builds/dev/ct/debian.sh")"

@@ -14,7 +14,7 @@ var_cpu="${var_cpu:-1}"
 var_ram="${var_ram:-512}"
 var_disk="${var_disk:-2}"
 var_os="${var_os:-ubuntu}"
-var_version="${var_version:-24.04}"
+var_version="${var_version:-26.04}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
 
@@ -24,19 +24,19 @@ color
 catch_errors
 
 function update_script() {
-  header_info
-  check_container_storage
-  check_container_resources
-  if [[ ! -d /var ]]; then
-    msg_error "No ${APP} Installation Found!"
-    exit
-  fi
-  msg_info "Updating ${APP} LXC"
-  apt_update_safe
-  $STD apt -y upgrade
-  msg_ok "Updated ${APP} LXC"
-  msg_ok "Updated successfully!"
-  exit
+	header_info
+	check_container_storage
+	check_container_resources
+	if [[ ! -d /var ]]; then
+		msg_error "No ${APP} Installation Found!"
+		exit
+	fi
+	msg_info "Updating ${APP} LXC"
+	apt_update_safe
+	$STD apt -y upgrade
+	msg_ok "Updated ${APP} LXC"
+	msg_ok "Updated successfully!"
+	exit
 }
 
 start
