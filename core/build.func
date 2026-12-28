@@ -275,18 +275,18 @@ _csng_local_modules_complete() {
 	return 0
 }
 
-printf '[diag] core root: <%s>\n' "${CSNG_CORE_ROOT:-}" >&2
+printf '[diag] core root: <%s>\n' "${CSNG_CORE_ROOT:-}"
 if _csng_local_modules_complete; then
-	printf '[diag] local modules: complete\n' >&2
+	printf '[diag] local modules: complete\n'
 else
-	printf '[diag] local modules: incomplete\n' >&2
+	printf '[diag] local modules: incomplete\n'
 fi
 
 _CSNG_PREFETCH_ROOT=""
 if ! _csng_local_modules_complete; then
 	_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
 fi
-printf '[diag] prefetch root: <%s>\n' "$_CSNG_PREFETCH_ROOT" >&2
+printf '[diag] prefetch root: <%s>\n' "$_CSNG_PREFETCH_ROOT"
 
 _CSNG_LOADED_MODULES=()
 for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
