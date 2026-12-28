@@ -411,6 +411,9 @@ msg_fatal() {
 	else
 		rc=1
 	fi
+
+	# Stop any active spinner before reporting or terminating.
+	stop_spinner
 	msg_error "$msg" FATAL
 	exit "$rc"
 }
