@@ -36,7 +36,6 @@ _CSNG_ENGINE_MODULES=(
 	core/ui/advanced.func
 	core/ui/menu.func
 	core/ui/build-ui.func
-	core/pve/probe.func
 	core/pve/backend.func
 )
 
