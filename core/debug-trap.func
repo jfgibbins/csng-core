@@ -40,3 +40,12 @@ csng_debug_trap_restore() {
 	[[ -n "${_CSNG_TIMING_TRAP_PREVIOUS:-}" ]] && eval "$_CSNG_TIMING_TRAP_PREVIOUS"
 	unset _CSNG_TIMING_TRAP_INSTALLED _CSNG_TIMING_TRAP_PREVIOUS
 }
+
+# Initialize timing and install the trap when this module is sourced.
+csng_debug_trap_init() {
+	[[ "${DEV_MODE_TIMING:-false}" == true ]] || return 0
+	_CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
+	csng_debug_trap_install
+}
+
+csng_debug_trap_init
