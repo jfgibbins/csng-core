@@ -18,6 +18,7 @@ printf '\nMessage type demonstration\n'
 printf '%s\n' '==========================='
 
 msg_info "INFO: operation started"
+printf '\n'
 msg_ok "OK: operation completed"
 msg_warn "WARN: optional operation was skipped"
 msg_error "ERROR: operation failed; execution may continue"
