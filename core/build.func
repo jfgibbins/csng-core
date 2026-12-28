@@ -484,7 +484,6 @@ _CSNG_ENGINE_MODULES=(
 	core/dev-mode.func
 	core/debug-trap.func
 	core/lxc/platform.func
-	core/pve/lxc.func
 	core/host/validate.func
 	core/ui/validate.func
 	core/ui/defaults.func
@@ -520,14 +519,6 @@ _csng_source_func core/lxc/platform.func || {
 	return "$_csng_rc"
 }
 _CSNG_LOADED_MODULES+=(core/lxc/platform.func)
-
-_csng_source_func core/pve/lxc.func || {
-	_csng_rc=$?
-	_csng_boot_fatal "Unable to load required engine module" "PVE LXC initialization" \
-		"core/pve/lxc.func" "" "${CSNG_CORE_URL}/core/pve/lxc.func" "$_csng_rc"
-	return "$_csng_rc"
-}
-_CSNG_LOADED_MODULES+=(core/pve/lxc.func)
 
 # ── 8. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
