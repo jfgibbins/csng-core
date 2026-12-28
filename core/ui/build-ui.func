@@ -11,16 +11,22 @@ _CSNG_BUILD_UI_LOADED=1
 # 1. Source shared engine modules
 # ==============================================================================
 
+# Implemented with custom CSNG source file
 _csng_source_func core/shared/msg.func || return $?
 _CSNG_LOADED_MODULES+=(core/shared/msg.func)
+# Placeholder only
 _csng_source_func core/api/api.func || return $?
 _CSNG_LOADED_MODULES+=(core/api/api.func)
+# Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_func core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
+# Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_func core/error_handler.func || return $?
 _CSNG_LOADED_MODULES+=(core/error_handler.func)
+# Implemented with custom CSNG source file - Partial implementation
 _csng_source_func core/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev-mode.func)
+# Implemented with custom CSNG source file
 _csng_source_func core/debug-trap.func || return $?
 _CSNG_LOADED_MODULES+=(core/debug-trap.func)
 
@@ -28,9 +34,6 @@ _CSNG_LOADED_MODULES+=(core/debug-trap.func)
 load_functions() {
 	[[ -n "${__FUNCTIONS_LOADED:-}" ]] && return
 	__FUNCTIONS_LOADED=1
-	color
-	formatting
-	icons
 	default_vars
 	set_std_mode
 }
@@ -59,13 +62,18 @@ maxkeys_check() {
 # 3. Source validation, defaults, advanced UI, and menu modules
 # ==============================================================================
 
+# Implemented with CS default source file
 _csng_source_func core/host/validate.func || return $?
 _CSNG_LOADED_MODULES+=(core/host/validate.func)
+# Implemented with CS default source file
 _csng_source_func core/ui/validate.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/validate.func)
+# Implemented with CS default source file
 _csng_source_func core/ui/defaults.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/defaults.func)
+# Implemented with CS default source file
 _csng_source_func core/ui/advanced.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/advanced.func)
+# Implemented with CS default source file
 _csng_source_func core/ui/menu.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/menu.func)
