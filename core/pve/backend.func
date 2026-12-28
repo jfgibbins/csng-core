@@ -3,10 +3,15 @@
 [[ -n "${_CSNG_PVE_BACKEND_LOADED:-}" ]] && return 0
 _CSNG_PVE_BACKEND_LOADED=1
 
-# PVE LXC backend availability is distinct from generic host/container detection.
+# PVE guest backend availability is distinct from generic host/container detection.
 csng_pve_lxc_available() {
 	[[ "${_CSNG_PLATFORM:-$(csng_platform_detect)}" == "pve" ]] &&
 		command -v pct >/dev/null 2>&1
+}
+
+csng_pve_vm_available() {
+	[[ "${_CSNG_PLATFORM:-$(csng_platform_detect)}" == "pve" ]] &&
+		command -v qm >/dev/null 2>&1
 }
 
 # Return the PVE version captured during asynchronous host initialization.
@@ -24,13 +29,23 @@ csng_pve_probe_rc() {
 	_csng_probe_rc "${1:?probe name}"
 }
 
+# Return the common PVE storage inventory, optionally filtered by content.
+# Probe results are preferred; fallbacks preserve the same query semantics.
 csng_pve_storage_status() {
-	local content="${1:-}" node
-	node="$(hostname)"
+	local content="${1:-}"
 	case "$content" in
-		rootdir|vztmpl) _csng_probe_read "storage_$content" || pvesm status -content "$content" ;;
-		"") _csng_probe_read storage || pvesm status ;;
-		*) return 2 ;;
+		rootdir|vztmpl|images)
+			_csng_probe_read "storage_$content" || pvesm status -content "$content"
+			;;
+		iso)
+			_csng_probe_read storage_iso || pvesm status -content iso -enabled 1
+			;;
+		"")
+			_csng_probe_read storage || pvesm status
+			;;
+		*)
+			return 2
+			;;
 	esac
 }
 
