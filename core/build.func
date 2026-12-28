@@ -265,7 +265,7 @@ _csng_source_repo_file() {
 	rc=$?
 	if ((rc != 0)); then
 		rm -f -- "$tmp"
-		printf 'CSNG: unable to fetch required %s module: %s\\n' "$repo" "$rel" >&2
+		printf 'CSNG: unable to fetch required %s module: %s\n' "$repo" "$rel" >&2
 		return "$rc"
 	fi
 	# shellcheck disable=SC1090
