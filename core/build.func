@@ -491,17 +491,5 @@ _csng_build_report() {
 _csng_build_report
 unset _CSNG_PREFETCH_REPORT_ROOT
 
-# Explicit opt-in for visually checking the pre-message bootstrap fatal path.
-if [[ "${CSNG_DEMO_BOOT_FATAL:-0}" == "1" ]]; then
-	_csng_boot_fatal \
-		"Demonstration bootstrap fatal error from core/build.func" \
-		"build initialization demonstration" \
-		"demo.func" \
-		"local demonstration" \
-		"" \
-		23
-	return $?
-fi
-
 # Explicit opt-in for visually checking the public fatal-message path.
 [[ "${CSNG_DEMO_FATAL:-0}" == "1" ]] && msg_fatal "Demonstration fatal error from core/build.func" 23
