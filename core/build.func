@@ -601,10 +601,10 @@ unset _csng_os_key _csng_os_value
 
 # ── 10. Load platform UI and backend modules ──────────────────────────────────
 # Match the CS build sequence: UI initialization precedes the PVE backend.
-_csng_source_repo_file core ui/build-ui.func || return $?
-_CSNG_LOADED_MODULES+=(ui/build-ui.func)
-_csng_source_repo_file core pve/backend.func || return $?
-_CSNG_LOADED_MODULES+=(pve/backend.func)
+_csng_source_repo_file core core/ui/build-ui.func || return $?
+_CSNG_LOADED_MODULES+=(core/ui/build-ui.func)
+_csng_source_repo_file core core/pve/backend.func || return $?
+_CSNG_LOADED_MODULES+=(core/pve/backend.func)
 
 _CSNG_BOOTSTRAP_COMPLETE=1
 export _CSNG_BOOTSTRAP_COMPLETE
