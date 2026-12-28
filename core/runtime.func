@@ -3,7 +3,7 @@
 [[ -n "${_CSNG_RUNTIME_LOADED:-}" ]] && return 0
 _CSNG_RUNTIME_LOADED=1
 
-declare -gA _CSNG_PROBE_PIDS=()
+declare -gA _CSNG_PROBE_PIDS
 declare -gA _CSNG_PROBE_OUTPUT=()
 declare -gA _CSNG_PROBE_STATUS=()
 
