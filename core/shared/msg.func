@@ -158,60 +158,6 @@ _cs_drop_silent_record() {
 }
 
 # ==============================================================================
-# Development step timing
-# ==============================================================================
-
-_dev_timing_dir() {
-	local base d
-
-	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
-		[[ -d "$base" ]] || continue
-		d="${base}/cs-timing.$$"
-
-		mkdir -p "$d" 2> /dev/null || continue
-		{ : > "${d}/.probe"; } 2> /dev/null || continue
-
-		printf '%s' "$d"
-		return 0
-	done
-
-	return 1
-}
-
-_dev_step_key() {
-	local k="${1//[^a-zA-Z0-9]/_}"
-	printf '%s' "${k:0:60}"
-}
-
-_dev_step_start() {
-	[[ "${DEV_MODE_TIMING:-false}" == "true" ]] || return 0
-
-	local d
-	d="$(_dev_timing_dir)" || return 0
-
-	printf '%s' "${EPOCHREALTIME/[.,]/}" > "${d}/s.$(_dev_step_key "$1")" 2> /dev/null
-}
-
-_dev_step_end() {
-	[[ "${DEV_MODE_TIMING:-false}" == "true" ]] || return 0
-
-	local d key start ms
-	d="$(_dev_timing_dir)" || return 0
-
-	key="$(_dev_step_key "$1")"
-	[[ -s "${d}/s.${key}" ]] || return 0
-
-	read -r start < "${d}/s.${key}"
-	rm -f "${d}/s.${key}"
-
-	ms=$(((${EPOCHREALTIME/[.,]/} - start) / 1000))
-
-	printf '%s %s\n' "$ms" "$key" >> "${d}/done"
-	[[ -n "${_CSNG_TIMING_PREFIX:-}" ]] && return 0
-	printf '%b%b[DEV] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}"
-}
-
-# ==============================================================================
 # Spinner primitives
 # ==============================================================================
 
@@ -339,7 +285,6 @@ msg_info() {
 
 	MSG_INFO_SHOWN["$sanitized_key"]=1
 
-	_dev_step_start "$msg"
 	log_msg "[INFO] $msg"
 
 	stop_spinner
@@ -385,7 +330,7 @@ msg_ok() {
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
 	clear_line
-	_msg_print "$(_dev_step_end "$msg")$CM" "$msg" "$GN"
+	_msg_print "$CM" "$msg" "$GN"
 	log_msg "[OK] $msg"
 
 	local sanitized_key
