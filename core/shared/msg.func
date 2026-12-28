@@ -405,7 +405,12 @@ msg_error() {
 # The optional second argument is the process exit status.
 msg_fatal() {
 	local msg="${1:-Fatal error}" rc="${2:-1}"
-	[[ "$rc" =~ ^[0-9]+$ ]] && ((rc > 0 && rc <= 255)) || rc=1
+	if [[ "$rc" =~ ^[0-9]+$ ]]; then
+		rc=$((10#$rc))
+		((rc >= 1 && rc <= 255)) || rc=1
+	else
+		rc=1
+	fi
 	msg_error "$msg"
 	exit "$rc"
 }
