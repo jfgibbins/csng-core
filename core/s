@@ -1,14 +1,16 @@
-Corrected Sections 5–8 checklist
+CSNG Core Bootstrap Checklist
 
 | Section | Responsibility | Status |
 |---|---|---|
-| 5. Resolution and downloads | Local-first resolver, path validation, centralized retries, optional network diagnostics gated by `dev_mode=net`. | Implemented |
-| 5. Resolution and downloads | Engine-module manifest, parallel prefetch, temporary storage, and local/remote fallback. | Implemented |
-| 6. Engine initialization | Remove inherited `SUDO_*` variables. | Implemented |
-| 6. Engine initialization | Start Proxmox probes asynchronously, collect output and exit status for later consumers, then clean temporary probe/prefetch directories. | Implemented |
-| 6. Engine initialization | Load runtime detection and required shared/PVE modules in dependency order. Full shared UI module coverage remains incomplete. | Partial |
-| 6. Engine initialization | Capture the executing environment's OS/version, including containerized script execution. | Implemented |
-| 7. Bootstrap completion | Resolve host facts, execution platform, and runtime OS; mark completion after module loading and context resolution. | Implemented |
-| 8. Debug output | Sectioned report gated by `dev_mode=build`: sources/locations, engine, runtime, platform, Proxmox VE, storage, templates/allocation. | Implemented |
+| 1. Dispatch guard | Prevent duplicate engine initialization. | Implemented |
+| 2. Defaults | Establish default core and scripts URLs without overriding caller configuration. | Implemented |
+| 3. Resolve engine root | Resolve and export the local core root. | Implemented |
+| 4. Resolve scripts root | Resolve and export the invoking build tier. | Implemented |
+| 5. Manage asynchronous Proxmox probes | Start host probes concurrently, collect output and exit status, enforce timeouts, and clean up processes and temporary files. | Implemented |
+| 6. Define engine module loading helpers | Validate module paths, resolve local modules, download with curl/wget fallback, and support parallel curl prefetch with individual-download fallback. | Implemented |
+| 7. Load engine modules | Load the declared module manifest in dependency order; complete shared/UI module coverage as those modules are added. | Partial |
+| 8. Finish engine initialization | Collect probe results, report optional probe failures, and clean up probe/prefetch resources. | Implemented |
+| 9. Resolve execution context and complete bootstrap | Resolve host facts, platform, and runtime OS; mark bootstrap complete after required initialization. | Implemented |
+| 10. Structured build report | Provide sectioned initialization diagnostics gated by `dev_mode=build`. | Implemented |
 
 Explicit exclusions: count mode and Incus.
