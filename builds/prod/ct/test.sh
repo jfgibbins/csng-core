@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 _csng_boot="${CSNG_CORE_ROOT:-$(dirname "${BASH_SOURCE[0]}")/../../../}/core/build.func"
-source "$_csng_boot" 2>/dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func")
+source "$_csng_boot" 2> /dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func")
 
 # Application definition.
 APP="Debian"
@@ -14,6 +14,7 @@ var_version="${var_version:-13}"
 var_unprivileged="${var_unprivileged:-1}"
 
 # Run the CT lifecycle.
+msg_ok "STOP GOD DAMN TELLING ME ABOUT TEHE FUCKING FOLLOWING MESSING FUCNTIINS!!! I GOD DAMN KNOW!! YOU KNOW I KNOW!! THEY HAVENT BEEN FUCKING DONE YET ASSHOLE!!!"
 header_info "$APP"
 variables
 color
