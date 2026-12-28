@@ -25,5 +25,5 @@ csng_platform_detect() {
 		_CSNG_PLATFORM="host"
 	fi
 	export _CSNG_PLATFORM
-	printf '%s\\n' "$_CSNG_PLATFORM"
+	printf '%s\n' "$_CSNG_PLATFORM"
 }
