@@ -1,4 +1,3 @@
-
 [[ -n "${_CSNG_MSG_LOADED:-}" ]] && return 0
 _CSNG_MSG_LOADED=1
 # ==============================================================================
@@ -68,6 +67,10 @@ icons() {
 	GPU="${TAB}🎮${TAB}${CL}"
 	HOURGLASS="${TAB}⏳${TAB}"
 }
+
+color
+formatting
+icons
 
 # ==============================================================================
 # Shared message state
@@ -220,14 +223,14 @@ stop_spinner() {
 	for pid in "${_MSG_SPINNER_PIDS[@]:-}"; do
 		[[ "$pid" =~ ^[0-9]+$ ]] || continue
 		while IFS= read -r child; do
-			[[ "$child" =~ ^[0-9]+$ ]] && kill "$child" 2>/dev/null || true
-		done < <(pgrep -P "$pid" 2>/dev/null || true)
-		kill "$pid" 2>/dev/null || true
-		wait "$pid" 2>/dev/null || true
+			[[ "$child" =~ ^[0-9]+$ ]] && kill "$child" 2> /dev/null || true
+		done < <(pgrep -P "$pid" 2> /dev/null || true)
+		kill "$pid" 2> /dev/null || true
+		wait "$pid" 2> /dev/null || true
 	done
 	_MSG_SPINNER_PIDS=()
 	unset SPINNER_PID SPINNER_MSG
-	stty sane 2>/dev/null || true
+	stty sane 2> /dev/null || true
 }
 
 # ==============================================================================
@@ -355,7 +358,7 @@ _msg_severity() {
 }
 
 msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
-msg_crit()  { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
+msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
 
 msg_warn() {
 	_msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"
