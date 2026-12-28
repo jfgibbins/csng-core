@@ -44,7 +44,7 @@ csng_debug_trap_restore() {
 # Initialize timing and install the trap when this module is sourced.
 csng_debug_trap_init() {
 	[[ "${DEV_MODE_TIMING:-false}" == true ]] || return 0
-	_CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
+	[[ -n "${_CSNG_TIMING_START:-}" ]] || _CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
 	csng_debug_trap_install
 }
 
