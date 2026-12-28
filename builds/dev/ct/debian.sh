@@ -39,7 +39,7 @@ function update_script() {
 	exit
 }
 
-start
+mode=userdefaults start
 build_container
 description
 
