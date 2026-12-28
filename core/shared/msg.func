@@ -346,9 +346,10 @@ msg_info() {
 	SPINNER_MSG="$msg"
 	_MSG_BLOCKS+=("$msg")
 
-	if is_verbose_mode || is_alpine; then
-		local HOURGLASS="${TAB}⏳${TAB}"
-		printf '\r\033[K%b%b%b\n' "$HOURGLASS" "${YW}" "${msg}${CL}" >&2
+	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
+		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
+		unset _CSNG_TIMING_PREFIX
+		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}" >&2
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
