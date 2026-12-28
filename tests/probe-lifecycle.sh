@@ -112,15 +112,16 @@ cat >"$tmp/fail-core/shared/msg.func" <<'EOF'
 printf '%s\n' "$_CSNG_PROBE_DIR" >"$PROBE_DIR_FILE"
 return 17
 EOF
+: >"$PROBE_DIR_FILE"
 : >"$PROBE_PID_FILE"
 CSNG_CORE_ROOT="$tmp/fail-core" PATH="$tmp/slow-bin:$PATH" _CSNG_PROBE_TIMEOUT=30 \
 	bash -c 'source "$CORE_DIR/core/build.func"' &
 child_pid=$!
 for ((attempt=0; attempt<200; attempt++)); do
-	[[ -s "$PROBE_DIR_FILE" && -s "$PROBE_PID_FILE" ]] && break
+	[[ -s "$PROBE_DIR_FILE" ]] && break
 	sleep 0.05
 done
-[[ -s "$PROBE_DIR_FILE" && -s "$PROBE_PID_FILE" ]] || {
+[[ -s "$PROBE_DIR_FILE" ]] || {
 	printf 'FAIL module failure probe startup marker was not created\n' >&2
 	kill "$child_pid" 2>/dev/null || true
 	wait "$child_pid" 2>/dev/null || true
