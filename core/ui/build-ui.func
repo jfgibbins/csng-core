@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# BUILD-UI.FUNC — SHARED BUILD UI INITIALIZATION
+# ==============================================================================
+
+[[ -n "${_CSNG_BUILD_UI_LOADED:-}" ]] && return 0
+_CSNG_BUILD_UI_LOADED=1
+
+# ==============================================================================
+# 1. Source shared engine modules
+# ==============================================================================
+
+for _csng_module in \
+	core/shared/msg.func \
+	core/dev-mode.func \
+	core/debug-trap.func \
+	core/pve/lxc.func; do
+	_csng_source_func "$_csng_module" || return $?
+	_CSNG_LOADED_MODULES+=("$_csng_module")
+done
+unset _csng_module
+
+# ==============================================================================
+# 2. Build UI functions
+# ==============================================================================
+
+variables() {
+	:
+}
+
+run_preflight() {
+	:
+}
+
+maxkeys_check() {
+	:
+}
