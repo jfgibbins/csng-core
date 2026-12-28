@@ -393,12 +393,12 @@ msg_error() {
 	stop_spinner
 	_MSG_BLOCKS=()
 
-	local msg="$1"
+	local msg="$1" level="${2:-ERROR}"
 
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 
 	echo -e "${BFR:-}${CROSS:-✖️}${RD}${msg}${CL}" >&2
-	log_msg "[ERROR] $msg"
+	log_msg "[$level] $msg"
 }
 
 # Report an unrecoverable error and terminate the current script.
@@ -411,7 +411,7 @@ msg_fatal() {
 	else
 		rc=1
 	fi
-	msg_error "$msg"
+	msg_error "$msg" FATAL
 	exit "$rc"
 }
 
