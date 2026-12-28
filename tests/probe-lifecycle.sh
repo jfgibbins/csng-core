@@ -29,6 +29,7 @@ chmod +x "$tmp/bin/"*
 	printf 'SKIP probe lifecycle integration requires root\n'
 	exit 0
 }
+bash_path="$(command -v bash)"
 command -v timeout >/dev/null 2>&1 || {
 	printf 'SKIP probe lifecycle integration requires timeout\n'
 	exit 0
@@ -63,7 +64,7 @@ check "probe directory is removed" "yes" "$([[ -z "${_CSNG_PROBE_DIR:-}" ]] && e
 # Bootstrap must also work on hosts without Proxmox commands.
 mkdir -p "$tmp/no-pve-bin"
 PATH="$tmp/no-pve-bin" CSNG_CORE_ROOT="$CORE_DIR/core" \
-	bash -c 'set -euo pipefail; source "$CSNG_CORE_ROOT/build.func"; [[ ${#_CSNG_PROBE_PIDS[@]} -eq 0 ]]; ! csng_pve_probe_rc pveversion'
+	"$bash_path" -c 'set -euo pipefail; source "$CSNG_CORE_ROOT/build.func"; [[ ${#_CSNG_PROBE_PIDS[@]} -eq 0 ]]; ! csng_pve_probe_rc pveversion'
 printf 'PASS non-Proxmox bootstrap leaves an empty probe map\n'
 
 check "caller EXIT trap is restored" "yes" "$([[ "$(trap -p EXIT)" == *'rm -rf -- "$tmp"'* ]] && echo yes || echo no)"
