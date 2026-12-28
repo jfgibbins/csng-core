@@ -53,7 +53,13 @@ systemd-detect-virt() {
 	[[ "${1:-}" == "--container" ]] && printf 'lxc\n'
 }
 unset _CSNG_PLATFORM
-check "container platform is detected" "container" "$(csng_platform_detect)"
+# Hide host-installed PVE commands so this simulated container case behaves
+# identically when the test itself runs on a Proxmox host or inside a CT.
+_saved_path="$PATH"
+PATH="$_CSNG_PROBE_DIR"
+csng_platform_detect >/dev/null
+PATH="$_saved_path"
+check "container platform is detected" "container" "$_CSNG_PLATFORM"
 unset var_os var_version
 csng_guest_os_detect
 expected_os="$(. /etc/os-release; printf '%s' "$ID")"
