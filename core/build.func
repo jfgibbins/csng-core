@@ -114,13 +114,13 @@ _csng_probe_collect() {
 _csng_probe_read() {
 	local name="${1:?probe name}" rc="${_CSNG_PROBE_STATUS[${1:-}]:-}"
 	[[ "$rc" == "0" ]] || return 1
-	printf '%s\\n' "${_CSNG_PROBE_OUTPUT[$name]}"
+	printf '%s\n' "${_CSNG_PROBE_OUTPUT[$name]}"
 }
 
 _csng_probe_rc() {
 	local name="${1:?probe name}"
 	[[ -n "${_CSNG_PROBE_STATUS[$name]+x}" ]] || return 1
-	printf '%s\\n' "${_CSNG_PROBE_STATUS[$name]}"
+	printf '%s\n' "${_CSNG_PROBE_STATUS[$name]}"
 }
 
 # Terminate and reap all probe supervisors before removing their files.
@@ -582,8 +582,8 @@ _CSNG_RUNTIME_OS_VERSION=""
 _CSNG_RUNTIME_OS_CODENAME=""
 if [[ -r /etc/os-release ]]; then
 	while IFS='=' read -r _csng_os_key _csng_os_value; do
-		_csng_os_value="${_csng_os_value%\\"}"
-		_csng_os_value="${_csng_os_value#\\"}"
+		_csng_os_value="${_csng_os_value%\"}"
+		_csng_os_value="${_csng_os_value#\"}"
 		case "$_csng_os_key" in
 			ID) _CSNG_RUNTIME_OS="$_csng_os_value" ;;
 			VERSION_ID) _CSNG_RUNTIME_OS_VERSION="$_csng_os_value" ;;
