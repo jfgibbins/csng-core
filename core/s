@@ -1,13 +1,14 @@
-uild.func again. Here is the corrected sections 5–8 checklist.
-Sections 5–8: actual remaining work
-Section	Responsibility	Current status
-5. Resolution and downloads	Keep the existing local-first engine resolver; retain path validation; centralize download retries; add the reference's optional network-fetch diagnostics (dev_mode=net).	Partial
-5. Resolution and downloads	Add engine-module prefetching, using a manifest of actual CSNG engine modules, parallel downloads, temporary storage, and normal local/remote fallback.	Missing
-6. Engine initialization	Remove inherited SUDO_* variables, as the reference does.	Missing
-6. Engine initialization	Start the Proxmox host probes in the background and retain their results for later consumers.	Missing
-6. Engine initialization	Load the platform detection functionality and establish the host/container platform context.	Missing
-6. Engine initialization	Detect container OS and version and populate var_os and var_version when running inside a container.	Missing
-6. Engine initialization	Load the appropriate CSNG UI and PVE backend modules in the correct order.	Partial
-7. Bootstrap completion	Explicitly mark initialization complete after all required initialization and module loading succeeds.	Comment only
-8. Debug output	Report the resolved roots, URLs, loaded modules, and relevant initialization state.	Basic implementation
-Explicitly excluded
+Corrected Sections 5–8 checklist
+
+| Section | Responsibility | Status |
+|---|---|---|
+| 5. Resolution and downloads | Local-first resolver, path validation, centralized retries, optional network diagnostics gated by `dev_mode=net`. | Implemented |
+| 5. Resolution and downloads | Engine-module manifest, parallel prefetch, temporary storage, and local/remote fallback. | Implemented |
+| 6. Engine initialization | Remove inherited `SUDO_*` variables. | Implemented |
+| 6. Engine initialization | Start Proxmox probes asynchronously, collect output and exit status for later consumers, then clean temporary probe/prefetch directories. | Implemented |
+| 6. Engine initialization | Load runtime detection and required shared/PVE modules in dependency order. | Implemented |
+| 6. Engine initialization | Capture the executing environment's OS/version, including containerized script execution. | Implemented |
+| 7. Bootstrap completion | Resolve host facts, execution platform, and runtime OS; mark completion only after successful module loading and context resolution. | Implemented |
+| 8. Debug output | Sectioned report gated by `dev_mode=build`: sources/locations, engine, runtime, platform, Proxmox VE, storage, templates/allocation. | Implemented |
+ 
+Explicit exclusions: count mode and Incus.
