@@ -36,7 +36,8 @@ load_functions() {
 }
 # load_functions
 
-catch_errors
+# temp from somewhere
+catch_errors() { :; }
 
 # ==============================================================================
 # 2. Build UI functions
