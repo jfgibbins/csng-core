@@ -207,7 +207,7 @@ _dev_step_end() {
 	ms=$(((${EPOCHREALTIME/[.,]/} - start) / 1000))
 
 	printf '%s %s\n' "$ms" "$key" >> "${d}/done"
-	printf '%b[DEBUG][timing] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}" 
+	printf '%b%b[DEBUG][timing] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}"
 }
 
 # ==============================================================================
