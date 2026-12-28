@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# TOOLS.FUNC — SHARED TOOLCHAIN SUPPORT
+# ==============================================================================
+
+[[ -n "${_CSNG_TOOLS_LOADED:-}" ]] && return 0
+_CSNG_TOOLS_LOADED=1
+
+# Shared toolchain detection, validation, and provisioning helpers.
+# This module is reserved for the functionality consumed by the UI update path.
+# Implementation is pending.
