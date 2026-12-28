@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+[[ -n "${_CSNG_PVE_LXC_LOADED:-}" ]] && return 0
+_CSNG_PVE_LXC_LOADED=1
+
 # PVE LXC backend availability is distinct from generic host/container detection.
 csng_pve_lxc_available() {
 	[[ "${_CSNG_PLATFORM:-$(csng_platform_detect)}" == "pve" ]] &&
