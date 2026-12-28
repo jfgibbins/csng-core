@@ -47,6 +47,8 @@ csng_host_probe() {
 	fi
 	_CSNG_HOST_VIRT="$(systemd-detect-virt --vm 2>/dev/null || true)"
 	_CSNG_HOST_CONTAINER="$(systemd-detect-virt --container 2>/dev/null || true)"
+	[[ "$_CSNG_HOST_VIRT" == "none" ]] && _CSNG_HOST_VIRT=""
+	[[ "$_CSNG_HOST_CONTAINER" == "none" ]] && _CSNG_HOST_CONTAINER=""
 	export _CSNG_HOST_OS _CSNG_HOST_OS_VERSION _CSNG_HOST_OS_CODENAME
 	export _CSNG_HOST_KERNEL _CSNG_HOST_ARCH _CSNG_HOST_VIRT _CSNG_HOST_CONTAINER
 }
@@ -62,6 +64,7 @@ csng_platform_detect() {
 		_CSNG_PLATFORM="container"
 	else
 		container="$(systemd-detect-virt --container 2>/dev/null || true)"
+		[[ "$container" == "none" ]] && container=""
 		[[ -n "$container" ]] && _CSNG_PLATFORM="container" || _CSNG_PLATFORM="host"
 	fi
 	export _CSNG_PLATFORM
