@@ -360,7 +360,7 @@ msg_info() {
 
 	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 		stop_spinner
-		echo -en "\n${YWB}[PAUSE]${CL} Press Enter to continue..." >&2
+		printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
 		read -r < /dev/tty
 	fi
 }
@@ -465,10 +465,10 @@ msg_url() {
 
 	if [[ -t 1 ]]; then
 		printf '%b%s%s: %b\e]8;;%s\e\\%s\e]8;;\e\\%b\n' \
-			"${BFR:-}" "${TAB:-  }${icon}" "$service" \
+			"${BFR:-}" "${TAB:-  }${icon}${TAB:-  }" "$service" \
 			"${BGN:-}" "$url" "$url" "${CL:-}"
 	else
-		printf '%s%s  %s: %s\n' "${TAB:-  }" "$icon" "$service" "$url"
+		printf '%s%s%s%s: %s\n' "${TAB:-  }" "$icon" "${TAB:-  }" "$service" "$url"
 	fi
 }
 
