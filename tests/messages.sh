@@ -20,7 +20,6 @@ printf '%s\n' '==========================='
 
 msg_separator "Message functions"
 msg_info "INFO: operation started"
-printf '\n'
 msg_ok "OK: operation completed"
 msg_warn "WARN: optional operation was skipped"
 msg_error "ERROR: operation failed; execution may continue"
@@ -33,7 +32,7 @@ printf '\nFATAL: operation terminates the calling process\n'
 fatal_status=0
 (
 	msg_fatal "FATAL: unrecoverable operation failure (demonstration)" 23
-) >"$tmp/fatal.out" 2>&1 || fatal_status=$?
+) > "$tmp/fatal.out" 2>&1 || fatal_status=$?
 
 cat "$tmp/fatal.out"
 [[ "$fatal_status" -eq 23 ]] || {
