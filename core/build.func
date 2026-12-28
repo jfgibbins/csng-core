@@ -84,6 +84,45 @@ _csng_probe_start() {
 	_CSNG_PROBE_PIDS[nextid]=$!
 }
 
+# Capture completed asynchronous PVE probe results before removing their files.
+declare -gA _CSNG_PROBE_OUTPUT=()
+declare -gA _CSNG_PROBE_STATUS=()
+
+_csng_probe_collect() {
+	local name pid rc
+	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
+	for name in "${names[@]}"; do
+		[[ -n "${_CSNG_PROBE_DIR:-}" && -f "${_CSNG_PROBE_DIR}/${name}.out" ]] || continue
+		pid="${_CSNG_PROBE_PIDS[$name]:-}"
+		if [[ -n "$pid" ]]; then
+			rc=0
+			wait "$pid" || rc=$?
+			unset '_CSNG_PROBE_PIDS[$name]'
+			case "$rc" in
+				124|137) _CSNG_PROBE_STATUS["$name"]="timeout" ;;
+				*) _CSNG_PROBE_STATUS["$name"]="$rc" ;;
+			esac
+		elif [[ -f "${_CSNG_PROBE_DIR}/${name}.rc" ]]; then
+			_CSNG_PROBE_STATUS["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.rc")"
+		else
+			continue
+		fi
+		_CSNG_PROBE_OUTPUT["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.out")"
+	done
+}
+
+_csng_probe_read() {
+	local name="${1:?probe name}" rc="${_CSNG_PROBE_STATUS[${1:-}]:-}"
+	[[ "$rc" == "0" ]] || return 1
+	printf '%s\\n' "${_CSNG_PROBE_OUTPUT[$name]}"
+}
+
+_csng_probe_rc() {
+	local name="${1:?probe name}"
+	[[ -n "${_CSNG_PROBE_STATUS[$name]+x}" ]] || return 1
+	printf '%s\\n' "${_CSNG_PROBE_STATUS[$name]}"
+}
+
 # Terminate and reap all probe supervisors before removing their files.
 _csng_probe_cleanup() {
 	local pid
@@ -442,7 +481,7 @@ _CSNG_ENGINE_MODULES=(
 	core/dev-mode.func
 	core/init.func
 	core/debug-trap.func
-	core/lib/runtime.func
+	core/lxc/platform.func
 	core/pve/lxc.func
 )
 
@@ -535,8 +574,13 @@ fi
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
 csng_platform_detect > /dev/null
-if ! csng_runtime_os_detect; then
-	msg_warn "Runtime OS metadata is unavailable; continuing without it."
+
+# Match CS build.func: in a container, the executing environment determines
+# the OS defaults; preserve any values already supplied by the caller.
+if [[ "${_CSNG_PLATFORM:-}" == "container" && -r /etc/os-release ]]; then
+	[[ -n "${var_os:-}" ]] || var_os="$(. /etc/os-release 2>/dev/null && printf '%s' "${ID:-}")"
+	[[ -n "${var_version:-}" ]] || var_version="$(. /etc/os-release 2>/dev/null && printf '%s' "${VERSION_ID:-}")"
+	export var_os var_version
 fi
 
 # ── 10. Load platform UI and backend modules ──────────────────────────────────
