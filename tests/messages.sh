@@ -53,7 +53,7 @@ csng_debug_enabled network || fail "debug_mode=all did not enable every section"
 msg_debug network "all-sections diagnostic"
 assert_log "[DEBUG][network] all-sections diagnostic"
 
-# INFO opens a step; OK closes it at the same informational workflow level.
+# INFO opens a step; OK closes it.
 msg_info "operation started"
 [[ ${#_MSG_BLOCKS[@]} -eq 1 ]] || fail "msg_info did not open a message block"
 msg_ok "operation completed"
@@ -65,51 +65,11 @@ assert_log "[OK] operation completed"
 DEV_MODE_TIMING=true
 _dev_step_start "timed completion"
 timing_output="$(msg_ok "timed completion")"
-[[ "$timing_output" == *"[DEBUG][timing] +"*" ms "* "timed completion"* ]] ||
+[[ "$timing_output" == *"[DEBUG][timing] +"*" ms "* "✔️ "* "timed completion"* ]] ||
 	fail "timing prefix was not formatted inline with msg_ok"
-[[ "$timing_output" != *msg_info "warning step"
-msg_warn "optional operation was skipped"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
-assert_log "[WARN] optional operation was skipped"
-
-msg_info "error step"
-msg_error "operation failed; execution may continue"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
-[[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
-assert_log "[ERROR] operation failed; execution may continue"
-
-# Remaining syslog severity tiers.
-msg_alert "immediate attention required"
-msg_crit "critical condition"
-msg_notice "significant event"
-assert_log "[ALERT] immediate attention required"
-assert_log "[CRITICAL] critical condition"
-assert_log "[NOTICE] significant event"
-
-# Presentation helpers are not severity levels.
-msg_custom "◆" '\e[36m' "custom message output"
-msg_url "🌐" "Service URL" "https://example.com"
-msg_separator "End of message examples"
-assert_log "custom message output"
-assert_log "Service URL: https://example.com"
-assert_not_logged "[CUSTOM]"
-
-# EMERG is fatal and preserves the requested exit status.
-fatal_status=0
-(
-	msg_emerg "unrecoverable operation failure" 23
-) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
-
-[[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
-grep -Fq "[EMERG] unrecoverable operation failure" "$_CS_RUN_LOG" || fail "msg_emerg did not log at EMERG severity"
-
-# The retired names must not be part of the public message API.
-declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
-declare -F msg_dev >/dev/null && fail "retired msg_dev function still exists"
-
-printf '\nPASS message lifecycle, severity tiers, developer gating, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
-\n'* ]] ||
+[[ "$timing_output" != *$'\n'* ]] ||
 	fail "timing prefix and msg_ok output were split across lines"
+assert_log "[OK] timed completion"
 unset DEV_MODE_TIMING
 
 # Warning and error terminate the active step display.
@@ -133,7 +93,7 @@ assert_log "[CRITICAL] critical condition"
 assert_log "[NOTICE] significant event"
 
 # Presentation helpers are not severity levels.
-msg_custom "◆" '\e[36m' "custom message output"
+msg_custom "◆" '\\e[36m' "custom message output"
 msg_url "🌐" "Service URL" "https://example.com"
 msg_separator "End of message examples"
 assert_log "custom message output"
@@ -147,10 +107,10 @@ fatal_status=0
 ) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
 
 [[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
-grep -Fq "[EMERG] unrecoverable operation failure" "$_CS_RUN_LOG" || fail "msg_emerg did not log at EMERG severity"
+assert_log "[EMERG] unrecoverable operation failure"
 
-# The retired names must not be part of the public message API.
+# Retired names must not be part of the public message API.
 declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
 declare -F msg_dev >/dev/null && fail "retired msg_dev function still exists"
 
-printf '\nPASS message lifecycle, severity tiers, developer gating, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
+printf '\nPASS message lifecycle, severity tiers, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
