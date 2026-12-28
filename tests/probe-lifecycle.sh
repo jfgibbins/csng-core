@@ -66,7 +66,7 @@ cp -a "$CORE_DIR/core/." "$tmp/slow-core/"
 cat >"$tmp/slow-core/shared/msg.func" <<'EOF'
 printf '%s\n' "$_CSNG_PROBE_DIR" >"$PROBE_DIR_FILE"
 touch "$PROBE_STARTED"
-sleep 30
+while :; do :; done
 EOF
 for command_name in pveversion pvesm pveam pvesh; do
 	cat >"$tmp/slow-bin/$command_name" <<'EOF'
