@@ -420,6 +420,7 @@ unset _csng_module
 _CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
 export _CSNG_TIMING_START
 parse_dev_mode
+parse_debug_mode
 csng_debug_trap_install
 
 # ── 8. Finish engine initialization ────────────────────────────────────────────
@@ -459,7 +460,7 @@ export _CSNG_BOOTSTRAP_COMPLETE
 
 # ── 10. Structured build report ─────────────────────────────────────────────────
 _csng_build_report() {
-	[[ ",${dev_mode:-}," == *,build,* ]] || return 0
+	csng_debug_enabled build || return 0
 	local value name
 	printf '\nCSNG Build Initialization\n'
 	printf '%s\n' '════════════════════════════════════════════════════'
