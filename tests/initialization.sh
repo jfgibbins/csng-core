@@ -43,29 +43,53 @@ check "PVE storage content probe result is reused" "probe-rootdir" "$(csng_pve_s
 check "PVE template probe falls back to command" "live-template" "$(csng_pve_template_catalog)"
 check "PVE nextid probe falls back to command" "live-nextid" "$(csng_pve_nextid)"
 
-csng_host_probe
-check "host kernel fact is populated" yes "$([[ -n "$_CSNG_HOST_KERNEL" ]] && echo yes || echo no)"
-check "host architecture fact is populated" yes "$([[ -n "$_CSNG_HOST_ARCH" ]] && echo yes || echo no)"
-
-unset -f pveversion
-_CSNG_HOST_CONTAINER=lxc
-systemd-detect-virt() {
-	[[ "${1:-}" == "--container" ]] && printf 'lxc\n'
+# Deterministic host-fact coverage, independent of the machine running the test.
+uname() {
+	case "${1:-}" in
+		-r) printf 'test-kernel\n' ;;
+		-m) printf 'test-arch\n' ;;
+		*) return 1 ;;
+	esac
 }
+systemd-detect-virt() {
+	case "${1:-}" in
+		--vm) printf 'kvm\n' ;;
+		--container) printf 'lxc\n' ;;
+		*) return 1 ;;
+	esac
+}
+csng_host_probe
+check "host kernel fact is captured" "test-kernel" "$_CSNG_HOST_KERNEL"
+check "host architecture fact is captured" "test-arch" "$_CSNG_HOST_ARCH"
+check "VM virtualization fact is captured" "kvm" "$_CSNG_HOST_VIRT"
+check "container virtualization fact is captured" "lxc" "$_CSNG_HOST_CONTAINER"
+
+# PVE platform detection takes precedence over container markers.
+pveversion() { :; }
 unset _CSNG_PLATFORM
-# Hide host-installed PVE commands so this simulated container case behaves
-# identically when the test itself runs on a Proxmox host or inside a CT.
+check "PVE platform is detected" "pve" "$(csng_platform_detect)"
+unset -f pveversion
+
+# A detected container is classified independently of PVE command availability.
+_CSNG_HOST_CONTAINER=lxc
 _saved_path="$PATH"
 PATH="$_CSNG_PROBE_DIR"
 csng_platform_detect >/dev/null
 PATH="$_saved_path"
 check "container platform is detected" "container" "$_CSNG_PLATFORM"
+
 unset var_os var_version
-csng_guest_os_detect
+csng_runtime_os_detect
 expected_os="$(. /etc/os-release; printf '%s' "$ID")"
 expected_version="$(. /etc/os-release; printf '%s' "$VERSION_ID")"
 check "container OS is populated from os-release" "$expected_os" "$var_os"
 check "container version is populated from os-release" "$expected_version" "$var_version"
+
+var_os=caller-os
+var_version=caller-version
+csng_runtime_os_detect
+check "caller OS value is preserved" "caller-os" "$var_os"
+check "caller OS version is preserved" "caller-version" "$var_version"
 
 printf '%s passed, %s failed\n' "$passed" "$failed"
 ((failed == 0))
