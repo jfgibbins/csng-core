@@ -256,6 +256,25 @@ csng_fetch() {
 	_csng_download "$url"
 }
 
+# Source a repository-relative module from its local file or fetched content.
+# Preserve fetch and source failures rather than hiding them in process substitution.
+_csng_source_repo_file() {
+	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" tmp rc
+	tmp="$(mktemp)" || return 1
+	csng_fetch "$repo" "$rel" >"$tmp"
+	rc=$?
+	if ((rc != 0)); then
+		rm -f -- "$tmp"
+		printf 'CSNG: unable to fetch required %s module: %s\\n' "$repo" "$rel" >&2
+		return "$rc"
+	fi
+	# shellcheck disable=SC1090
+	source "$tmp"
+	rc=$?
+	rm -f -- "$tmp"
+	return "$rc"
+}
+
 _csng_fetch_text() {
 	csng_fetch core "$1"
 }
@@ -510,10 +529,18 @@ csng_platform_detect >/dev/null
 if ! csng_runtime_os_detect; then
 	msg_warn "Runtime OS metadata is unavailable; continuing without it."
 fi
+
+# ── 10. Load platform UI and backend modules ──────────────────────────────────
+# Match the CS build sequence: UI initialization precedes the PVE backend.
+_csng_source_repo_file core ui/build-ui.func || return $?
+_CSNG_LOADED_MODULES+=(ui/build-ui.func)
+_csng_source_repo_file core pve/backend.func || return $?
+_CSNG_LOADED_MODULES+=(pve/backend.func)
+
 _CSNG_BOOTSTRAP_COMPLETE=1
 export _CSNG_BOOTSTRAP_COMPLETE
 
-# ── 10. Structured build report ─────────────────────────────────────────────────
+# ── 11. Structured build report ────────────────────────────────────────────────
 _csng_build_report() {
 	csng_debug_enabled build || return 0
 	local value name
