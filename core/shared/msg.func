@@ -72,6 +72,8 @@ icons() {
 
 declare -ga _MSG_BLOCKS
 
+declare -ga _MSG_SPINNER_PIDS=()
+
 # ==============================================================================
 # Logging
 # ==============================================================================
@@ -254,21 +256,28 @@ clear_line() {
 	tput el 2> /dev/null || echo -en "\033[K"
 }
 
+_msg_spinner_start() {
+	local pid
+	spinner &
+	pid=$!
+	_MSG_SPINNER_PIDS+=("$pid")
+	SPINNER_PID="$pid"
+}
+
+# Stop every spinner started by this message module, including its sleep child.
 stop_spinner() {
-	local pid="${SPINNER_PID:-}"
-	[[ -z "$pid" && -f /tmp/.spinner.pid ]] && pid=$(< /tmp/.spinner.pid)
-
-	if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]]; then
-		if kill "$pid" 2> /dev/null; then
-			sleep 0.05
-			kill -9 "$pid" 2> /dev/null || true
-			wait "$pid" 2> /dev/null || true
-		fi
-		rm -f /tmp/.spinner.pid
-	fi
-
+	local pid child
+	for pid in "${_MSG_SPINNER_PIDS[@]:-}"; do
+		[[ "$pid" =~ ^[0-9]+$ ]] || continue
+		while IFS= read -r child; do
+			[[ "$child" =~ ^[0-9]+$ ]] && kill "$child" 2>/dev/null || true
+		done < <(pgrep -P "$pid" 2>/dev/null || true)
+		kill "$pid" 2>/dev/null || true
+		wait "$pid" 2>/dev/null || true
+	done
+	_MSG_SPINNER_PIDS=()
 	unset SPINNER_PID SPINNER_MSG
-	stty sane 2> /dev/null || true
+	stty sane 2>/dev/null || true
 }
 
 # ==============================================================================
@@ -286,10 +295,7 @@ _msg_block_resume() {
 	fi
 
 	color_spinner
-	spinner &
-	SPINNER_PID=$!
-	{ echo "$SPINNER_PID" > /tmp/.spinner.pid; } 2> /dev/null || true
-	disown "$SPINNER_PID" 2> /dev/null || true
+	_msg_spinner_start
 }
 
 # ==============================================================================
@@ -340,10 +346,7 @@ msg_info() {
 	fi
 
 	color_spinner
-	spinner &
-	SPINNER_PID=$!
-	{ echo "$SPINNER_PID" > /tmp/.spinner.pid; } 2> /dev/null || true
-	disown "$SPINNER_PID" 2> /dev/null || true
+	_msg_spinner_start
 
 	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 		stop_spinner
@@ -435,10 +438,10 @@ msg_custom() {
 }
 
 msg_debug() {
-	if [[ "${var_full_verbose:-0}" == "1" ]]; then
-		[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
-		echo -e "${YWB}[$(date '+%F %T')] [DEBUG]${CL} $*"
-	fi
+	[[ "${var_full_verbose:-0}" == "1" ]] || return 0
+	[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
+	log_msg "[DEBUG] $*"
+	echo -e "${YWB}[$(date '+%F %T')] [DEBUG]${CL} $*"
 }
 
 msg_url() {
@@ -452,9 +455,9 @@ msg_url() {
 	log_msg "$service: $url"
 
 	if [[ -t 1 ]]; then
-		printf '%b%s%s%b\e]8;;%s\e\\%s\e]8;;\e\\%b\n' \
-			"${BFR:-}" "${TAB:-  }${icon}" "${TAB:-  }" "${BGN:-}${service} " \
-			"$url" "$url" "${CL:-}"
+		printf '%b%s%s%s: %b\e]8;;%s\e\\%s\e]8;;\e\\%b\n' \
+			"${BFR:-}" "${TAB:-  }${icon}" "${TAB:-  }" "$service" \
+			"${BGN:-}" "$url" "$url" "${CL:-}"
 	else
 		printf '%s%s%s%s: %s\n' "${TAB:-  }" "$icon" "${TAB:-  }" "$service" "$url"
 	fi
