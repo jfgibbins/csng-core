@@ -330,5 +330,3 @@ _csng_build_report() {
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 _csng_build_report
-
-_csng_build_report
