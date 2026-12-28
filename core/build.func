@@ -72,11 +72,11 @@ _csng_probe_start() {
 	for name in "${names[@]}"; do : > "${dir}/${name}.out"; done
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveversion > "${dir}/pveversion.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveversion]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status > "${dir}/pvesm.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status --human-readable 1 > "${dir}/pvesm.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir > "${dir}/pvesm_rootdir.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir --human-readable 1 > "${dir}/pvesm_rootdir.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm_rootdir]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl > "${dir}/pvesm_vztmpl.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl --human-readable 1 > "${dir}/pvesm_vztmpl.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pvesm_vztmpl]=$!
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system > "${dir}/pveam.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveam]=$!
