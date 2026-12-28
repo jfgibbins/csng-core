@@ -105,7 +105,7 @@ _csng_local_path() {
 	_csng_engine_path "$rel" || return 2
 	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 		candidate="${CSNG_CORE_ROOT}/$rel"
-		if [[ -f "$candidate" ]]; then
+		if [[ -f "$candidate" && -r "$candidate" ]]; then
 			printf '%s\n' "$candidate"
 			return 0
 		fi
@@ -262,7 +262,23 @@ _CSNG_ENGINE_MODULES=(
 )
 
 _csng_probe_start
-_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
+
+# A complete readable local module set needs no network prefetch. For a
+# partial local core, prefetch remote modules as a fallback; the loader keeps
+# local files first and uses prefetched files only where local files are absent.
+_csng_local_modules_complete() {
+	local rel
+	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
+	for rel in "${_CSNG_ENGINE_MODULES[@]}"; do
+		[[ -f "${CSNG_CORE_ROOT}/$rel" && -r "${CSNG_CORE_ROOT}/$rel" ]] || return 1
+	done
+	return 0
+}
+
+_CSNG_PREFETCH_ROOT=""
+if ! _csng_local_modules_complete; then
+	_CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
+fi
 
 _CSNG_LOADED_MODULES=()
 for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
