@@ -6,9 +6,9 @@ Corrected Sections 5–8 checklist
 | 5. Resolution and downloads | Engine-module manifest, parallel prefetch, temporary storage, and local/remote fallback. | Implemented |
 | 6. Engine initialization | Remove inherited `SUDO_*` variables. | Implemented |
 | 6. Engine initialization | Start Proxmox probes asynchronously, collect output and exit status for later consumers, then clean temporary probe/prefetch directories. | Implemented |
-| 6. Engine initialization | Load runtime detection and required shared/PVE modules in dependency order. | Implemented |
+| 6. Engine initialization | Load runtime detection and required shared/PVE modules in dependency order. Full shared UI module coverage remains incomplete. | Partial |
 | 6. Engine initialization | Capture the executing environment's OS/version, including containerized script execution. | Implemented |
-| 7. Bootstrap completion | Resolve host facts, execution platform, and runtime OS; mark completion only after successful module loading and context resolution. | Implemented |
+| 7. Bootstrap completion | Resolve host facts, execution platform, and runtime OS; mark completion after module loading and context resolution. | Implemented |
 | 8. Debug output | Sectioned report gated by `dev_mode=build`: sources/locations, engine, runtime, platform, Proxmox VE, storage, templates/allocation. | Implemented |
- 
+
 Explicit exclusions: count mode and Incus.
