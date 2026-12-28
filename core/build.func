@@ -547,11 +547,49 @@ if [[ "${_CSNG_PLATFORM:-}" == "container" ]]; then
 fi
 unset _csng_os_key _csng_os_value
 
+# Emit a partial build report when initialization fails before dev-mode loads.
+_csng_build_report_failure() {
+	local stage="${1:-initialization}" module="${2:-}" name
+	[[ ",${debug_mode,,}," == *,all,* || ",${debug_mode,,}," == *,build,* ]] || return 0
+	printf '\nCSNG Build Initialization (incomplete)\n'
+	printf '%s\n' '════════════════════════════════════════════════════'
+	printf '\nSources & Locations\n'
+	printf '  Core URL:          %s\n' "${CSNG_CORE_URL:-<unset>}"
+	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
+	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
+	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
+	printf '\nEngine\n'
+	printf '  Initialization:    incomplete (%s)\n' "$stage"
+	[[ -n "$module" ]] && printf '  Failed module:     %s\n' "$module"
+	printf '  Modules loaded:\n'
+	for name in "${_CSNG_LOADED_MODULES[@]}"; do printf '    [loaded] %s\n' "$name"; done
+	printf '  Dev modes:         %s\n' "${dev_mode:-<none>}"
+	printf '  Debug sections:    %s\n' "${debug_mode:-<none>}"
+	printf '\nRuntime\n'
+	printf '  OS:                %s\n' "${_CSNG_RUNTIME_OS:-<unavailable>}"
+	printf '  OS version:        %s\n' "${_CSNG_RUNTIME_OS_VERSION:-<unavailable>}"
+	printf '  OS codename:       %s\n' "${_CSNG_RUNTIME_OS_CODENAME:-<unavailable>}"
+	printf '  Kernel:            %s\n' "${_CSNG_HOST_KERNEL:-<unavailable>}"
+	printf '  Architecture:      %s\n' "${_CSNG_HOST_ARCH:-<unavailable>}"
+	printf '  Platform:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
+	printf '%s\n\n' '════════════════════════════════════════════════════'
+}
+
 # ── 10. Load platform UI and backend modules ──────────────────────────────────
 # Match the CS build sequence: UI initialization precedes the PVE backend.
-_csng_source_repo_file core core/ui/build-ui.func || return $?
+_csng_source_repo_file core core/ui/build-ui.func
+_csng_rc=$?
+if ((_csng_rc != 0)); then
+	_csng_build_report_failure "UI initialization" "core/ui/build-ui.func"
+	return "$_csng_rc"
+fi
 _CSNG_LOADED_MODULES+=(core/ui/build-ui.func)
-_csng_source_repo_file core core/pve/backend.func || return $?
+_csng_source_repo_file core core/pve/backend.func
+_csng_rc=$?
+if ((_csng_rc != 0)); then
+	_csng_build_report_failure "backend initialization" "core/pve/backend.func"
+	return "$_csng_rc"
+fi
 _CSNG_LOADED_MODULES+=(core/pve/backend.func)
 
 _CSNG_BOOTSTRAP_COMPLETE=1
