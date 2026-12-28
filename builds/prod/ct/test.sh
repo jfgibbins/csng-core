@@ -18,6 +18,7 @@ header_info "$APP"
 variables
 color
 msg_ok "STOP GOD DAMN TELLING ME ABOUT TEHE FUCKING FOLLOWING MESSING FUCNTIINS!!! I GOD DAMN KNOW!! YOU KNOW I KNOW!! THEY HAVENT BEEN FUCKING DONE YET ASSHOLE!!!"
+msg_debug build "test"
 catch_errors
 start
 build_container
