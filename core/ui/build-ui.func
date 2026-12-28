@@ -11,6 +11,8 @@ _CSNG_BUILD_UI_LOADED=1
 # 1. Source shared engine modules
 # ==============================================================================
 
+_csng_source_func core/shared/msg.func || return $?
+_CSNG_LOADED_MODULES+=(core/shared/msg.func)
 _csng_source_func core/api/api.func || return $?
 _CSNG_LOADED_MODULES+=(core/api/api.func)
 _csng_source_func core/core.func || return $?
