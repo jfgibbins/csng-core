@@ -99,15 +99,15 @@ _csng_probe_collect() {
 			wait "$pid" || rc=$?
 			unset '_CSNG_PROBE_PIDS[$name]'
 			case "$rc" in
-				124|137) _CSNG_PROBE_STATUS["$name"]="timeout" ;;
+				124 | 137) _CSNG_PROBE_STATUS["$name"]="timeout" ;;
 				*) _CSNG_PROBE_STATUS["$name"]="$rc" ;;
 			esac
 		elif [[ -f "${_CSNG_PROBE_DIR}/${name}.rc" ]]; then
-			_CSNG_PROBE_STATUS["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.rc")"
+			_CSNG_PROBE_STATUS["$name"]="$(< "${_CSNG_PROBE_DIR}/${name}.rc")"
 		else
 			continue
 		fi
-		_CSNG_PROBE_OUTPUT["$name"]="$(<"${_CSNG_PROBE_DIR}/${name}.out")"
+		_CSNG_PROBE_OUTPUT["$name"]="$(< "${_CSNG_PROBE_DIR}/${name}.out")"
 	done
 }
 
@@ -479,7 +479,6 @@ _csng_source_func() {
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
 	core/dev-mode.func
-	core/init.func
 	core/debug-trap.func
 	core/lxc/platform.func
 	core/pve/lxc.func
