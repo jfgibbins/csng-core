@@ -104,7 +104,7 @@ _csng_local_path() {
 	local rel="${1:?relative engine path}" candidate
 	_csng_engine_path "$rel" || return 2
 	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
-		candidate="${CSNG_CORE_ROOT}/$rel"
+		candidate="${CSNG_CORE_ROOT}/${rel#core/}"
 		if [[ -f "$candidate" && -r "$candidate" ]]; then
 			printf '%s\n' "$candidate"
 			return 0
@@ -270,7 +270,7 @@ _csng_local_modules_complete() {
 	local rel
 	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
 	for rel in "${_CSNG_ENGINE_MODULES[@]}"; do
-		[[ -f "${CSNG_CORE_ROOT}/$rel" && -r "${CSNG_CORE_ROOT}/$rel" ]] || return 1
+		[[ -f "${CSNG_CORE_ROOT}/${rel#core/}" && -r "${CSNG_CORE_ROOT}/${rel#core/}" ]] || return 1
 	done
 	return 0
 }
