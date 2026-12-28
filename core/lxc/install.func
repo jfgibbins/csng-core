@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_LXC_INSTALL_LOADED:-}" ]] && return 0
+_CSNG_LXC_INSTALL_LOADED=1
+
+# LXC installation lifecycle functions.
+# Implementation is not yet ported to csng-core.
