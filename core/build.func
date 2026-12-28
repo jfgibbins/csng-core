@@ -101,6 +101,17 @@ _csng_probe_cleanup() {
 	fi
 }
 
+_csng_probe_exit() {
+	local saved="${_CSNG_PROBE_OLD_EXIT:-}" command=""
+	_csng_probe_cleanup
+	trap - EXIT
+	if [[ -n "$saved" ]]; then
+		eval "set -- $saved"
+		command="${3:-}"
+		[[ -n "$command" ]] && eval "$command"
+	fi
+}
+
 _csng_probe_signal() {
 	local signal="$1" saved=""
 	_csng_probe_cleanup
@@ -119,12 +130,15 @@ _csng_probe_traps_install() {
 	trap -p HUP >"$_CSNG_PROBE_DIR/old-hup.trap"
 	trap -p INT >"$_CSNG_PROBE_DIR/old-int.trap"
 	trap -p TERM >"$_CSNG_PROBE_DIR/old-term.trap"
+	trap -p EXIT >"$_CSNG_PROBE_DIR/old-exit.trap"
 	IFS= read -r _CSNG_PROBE_OLD_HUP <"$_CSNG_PROBE_DIR/old-hup.trap" || _CSNG_PROBE_OLD_HUP=""
 	IFS= read -r _CSNG_PROBE_OLD_INT <"$_CSNG_PROBE_DIR/old-int.trap" || _CSNG_PROBE_OLD_INT=""
 	IFS= read -r _CSNG_PROBE_OLD_TERM <"$_CSNG_PROBE_DIR/old-term.trap" || _CSNG_PROBE_OLD_TERM=""
+	IFS= read -r _CSNG_PROBE_OLD_EXIT <"$_CSNG_PROBE_DIR/old-exit.trap" || _CSNG_PROBE_OLD_EXIT=""
 	trap '_csng_probe_signal HUP' HUP
 	trap '_csng_probe_signal INT' INT
 	trap '_csng_probe_signal TERM' TERM
+	trap '_csng_probe_exit' EXIT
 }
 
 _csng_probe_traps_restore() {
