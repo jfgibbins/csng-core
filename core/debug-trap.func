@@ -21,9 +21,9 @@ csng_debug_trap_dispatch() {
 	_CSNG_TIMING_TRAP_ACTIVE=1
 	now="${EPOCHREALTIME/[.,]/}"
 	elapsed_ms=$(((now - _CSNG_TIMING_START) / 1000))
-	local elapsed_s=$((elapsed_ms / 1000)) elapsed_rem=$((elapsed_ms % 1000))
-	printf -v elapsed_clock '%02d:%02d:%02d.%03d' $((elapsed_s / 3600)) $((elapsed_s / 60 % 60)) $((elapsed_s % 60)) "$elapsed_rem"
-	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] [${elapsed_clock}] +${elapsed_ms} ms ${CL:-}"
+	local clock
+	printf -v clock '%(%H:%M:%S)T' -1
+	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] [${clock}] +${elapsed_ms} ms ${CL:-}"
 	_CSNG_TIMING_TRAP_ACTIVE=0
 }
 
