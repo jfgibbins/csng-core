@@ -22,16 +22,17 @@ _CSNG_PROBE_DIR="$(mktemp -d)"
 trap 'rm -rf -- "$_CSNG_PROBE_DIR"' EXIT
 printf 'pve-manager/9.3.1\n' >"$_CSNG_PROBE_DIR/pveversion.out"
 printf '0\n' >"$_CSNG_PROBE_DIR/pveversion.rc"
-printf 'partial\n' >"$_CSNG_PROBE_DIR/broken.out"
-printf '2\n' >"$_CSNG_PROBE_DIR/broken.rc"
+printf 'partial\n' >"$_CSNG_PROBE_DIR/pveam.out"
+printf '2\n' >"$_CSNG_PROBE_DIR/pveam.rc"
 printf 'probe-storage\n' >"$_CSNG_PROBE_DIR/pvesm.out"
 printf '0\n' >"$_CSNG_PROBE_DIR/pvesm.rc"
 printf 'probe-rootdir\n' >"$_CSNG_PROBE_DIR/pvesm_rootdir.out"
 printf '0\n' >"$_CSNG_PROBE_DIR/pvesm_rootdir.rc"
+_csng_probe_collect
 
 check "completed probe output is returned" "pve-manager/9.3.1" "$(csng_pve_probe_read pveversion)"
-check "failed probe output is rejected" "fail" "$(csng_pve_probe_read broken >/dev/null && echo ok || echo fail)"
-check "probe exit status is available" "2" "$(csng_pve_probe_rc broken)"
+check "failed probe output is rejected" "fail" "$(csng_pve_probe_read pveam >/dev/null && echo ok || echo fail)"
+check "probe exit status is available" "2" "$(csng_pve_probe_rc pveam)"
 
 pvesm() { printf 'live-storage\n'; }
 pvesh() { printf 'live-nextid\n'; }
