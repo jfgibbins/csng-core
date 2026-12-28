@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_HOST_PREFLIGHT_LOADED:-}" ]] && return 0
+_CSNG_HOST_PREFLIGHT_LOADED=1
+
+# Host preflight checks.
+# Implementation is not yet ported to csng-core.
