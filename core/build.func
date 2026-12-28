@@ -159,6 +159,35 @@ _csng_probe_traps_restore() {
 	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM _CSNG_PROBE_OLD_EXIT
 }
 
+# Report bootstrap failures before the shared message module is available.
+# Keep this independent of msg_*, logging helpers, and terminal formatting.
+_csng_boot_fatal() {
+	local message="${1:-Engine bootstrap failed}"
+	local phase="${2:-initialization}"
+	local module="${3:-}"
+	local source="${4:-}"
+	local url="${5:-}"
+	local rc="${6:-1}"
+
+	[[ "$rc" =~ ^[0-9]+$ ]] || rc=1
+	rc=$((10#$rc))
+	((rc >= 1 && rc <= 255)) || rc=1
+
+	printf '\nCSNG ENGINE FATAL\n' >&2
+	printf '  Failure:       %s\n' "$message" >&2
+	printf '  Stage:         %s\n' "$phase" >&2
+	[[ -n "$module" ]] && printf '  Module:        %s\n' "$module" >&2
+	[[ -n "$source" ]] && printf '  Source:        %s\n' "$source" >&2
+	[[ -n "$url" ]] && printf '  Remote URL:    %s\n' "$url" >&2
+	[[ -n "${CSNG_CORE_ROOT:-}" ]] && printf '  Core root:     %s\n' "$CSNG_CORE_ROOT" >&2
+	printf '  Exit status:   %s\n' "$rc" >&2
+	printf '  Detail:        See the preceding loader or shell diagnostic for the underlying error.\n\n' >&2
+
+	_csng_probe_cleanup
+	_csng_probe_traps_restore
+	return "$rc"
+}
+
 # ── 6. Define engine module loading helpers ────────────────────────────────────
 # Engine modules are restricted to .func files under core/.
 _csng_engine_path() {
@@ -360,12 +389,24 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 		_CSNG_LOADED_MODULES+=("$_csng_module")
 	else
 		_csng_rc=$?
-		_csng_probe_cleanup
-		_csng_probe_traps_restore
-		if declare -F msg_fatal >/dev/null 2>&1; then
-			msg_fatal "Unable to load required engine module: $_csng_module" "$_csng_rc"
+		_csng_failure_source=""
+		_csng_failure_url="${CSNG_CORE_URL}/$_csng_module"
+		if _csng_failure_source="$(_csng_local_path "$_csng_module" 2>/dev/null)"; then
+			:
+		elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$_CSNG_PREFETCH_ROOT/$_csng_module" ]]; then
+			_csng_failure_source="$_CSNG_PREFETCH_ROOT/$_csng_module"
 		fi
-		printf 'CSNG engine: unable to load required engine module: %s (status %s)\n' "$_csng_module" "$_csng_rc" >&2
+
+		if declare -F msg_fatal >/dev/null 2>&1; then
+			msg_fatal "Unable to load required engine module: $_csng_module (status $_csng_rc)"
+		fi
+		_csng_boot_fatal \
+			"Unable to load required engine module" \
+			"engine module loading" \
+			"$_csng_module" \
+			"${_csng_failure_source:-remote fetch or source}" \
+			"$_csng_failure_url" \
+			"$_csng_rc"
 		return "$_csng_rc"
 	fi
 done
