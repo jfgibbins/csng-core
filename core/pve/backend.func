@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_PVE_BACKEND_LOADED:-}" ]] && return 0
+_CSNG_PVE_BACKEND_LOADED=1
