@@ -255,6 +255,8 @@ _csng_source_func() {
 # Keep the module list in load order; the same list drives prefetch and sourcing.
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
+	core/dev-mode.func
+	core/debug-trap.func
 	core/runtime.func
 	core/pve/lxc.func
 )
