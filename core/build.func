@@ -49,6 +49,42 @@ fi
 # ==============================================================================
 # ENGINE INITIALIZATION
 # ==============================================================================
+# Drop sudo's inherited identity before any background process or downloader starts.
+unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
+
+# Proxmox host commands are slow Perl entry points. Start them once in the
+# background while the remaining engine modules are fetched and sourced.
+_csng_probe_run() {
+	local dir="$1" name="$2" rc=0
+	shift 2
+	"$@" >"${dir}/${name}.out" 2>/dev/null || rc=$?
+	printf '%s\n' "$rc" >"${dir}/${name}.rc"
+}
+
+_csng_probe_start() {
+	local base dir="" name
+	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
+	command -v pveversion >/dev/null 2>&1 || return 0
+	[[ "$(id -u)" == "0" ]] || return 0
+	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
+		[[ -d "$base" && -w "$base" ]] || continue
+		dir="$(mktemp -d "${base}/csng-probe.XXXXXX" 2>/dev/null)" && break
+		dir=""
+	done
+	[[ -n "$dir" ]] || return 0
+	for name in "${names[@]}"; do : >"${dir}/${name}.out"; done
+	(
+		_csng_probe_run "$dir" pveversion pveversion &
+		_csng_probe_run "$dir" pvesm pvesm status &
+		_csng_probe_run "$dir" pvesm_rootdir pvesm status -content rootdir &
+		_csng_probe_run "$dir" pvesm_vztmpl pvesm status -content vztmpl &
+		_csng_probe_run "$dir" pveam pveam available -section system &
+		_csng_probe_run "$dir" nextid pvesh get /cluster/nextid &
+		wait
+	) </dev/null &
+	_CSNG_PROBE_DIR="$dir"
+}
+
 
 # ── 5. Define engine module loading helpers ────────────────────────────────────
 # Engine modules are restricted to .func files under core/.
@@ -223,6 +259,7 @@ _CSNG_ENGINE_MODULES=(
 	core/pve/lxc.func
 )
 
+_csng_probe_start
 _CSNG_PREFETCH_ROOT="$(_csng_prefetch "$CSNG_CORE_URL" "${_CSNG_ENGINE_MODULES[@]}")" || _CSNG_PREFETCH_ROOT=""
 
 _CSNG_LOADED_MODULES=()
