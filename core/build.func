@@ -54,17 +54,11 @@ unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
 
 # Proxmox host commands are slow Perl entry points. Start them once in the
 # background while the remaining engine modules are fetched and sourced.
-_csng_probe_run() {
-	local dir="$1" name="$2" rc=0
-	shift 2
-	"$@" >"${dir}/${name}.out" 2>/dev/null || rc=$?
-	printf '%s\n' "$rc" >"${dir}/${name}.rc"
-}
-
 _csng_probe_start() {
 	local base dir="" name
 	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
 	command -v pveversion >/dev/null 2>&1 || return 0
+	command -v timeout >/dev/null 2>&1 || return 0
 	[[ "$(id -u)" == "0" ]] || return 0
 	for base in /dev/shm "${TMPDIR:-/tmp}" /tmp; do
 		[[ -d "$base" && -w "$base" ]] || continue
@@ -72,19 +66,80 @@ _csng_probe_start() {
 		dir=""
 	done
 	[[ -n "$dir" ]] || return 0
-	for name in "${names[@]}"; do : >"${dir}/${name}.out"; done
-	(
-		_csng_probe_run "$dir" pveversion pveversion &
-		_csng_probe_run "$dir" pvesm pvesm status &
-		_csng_probe_run "$dir" pvesm_rootdir pvesm status -content rootdir &
-		_csng_probe_run "$dir" pvesm_vztmpl pvesm status -content vztmpl &
-		_csng_probe_run "$dir" pveam pveam available -section system &
-		_csng_probe_run "$dir" nextid pvesh get /cluster/nextid &
-		wait
-	) </dev/null &
 	_CSNG_PROBE_DIR="$dir"
+	declare -gA _CSNG_PROBE_PIDS=()
+	for name in "${names[@]}"; do : >"${dir}/${name}.out"; done
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveversion >"${dir}/pveversion.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[pveversion]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status >"${dir}/pvesm.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[pvesm]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir >"${dir}/pvesm_rootdir.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[pvesm_rootdir]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl >"${dir}/pvesm_vztmpl.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[pvesm_vztmpl]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system >"${dir}/pveam.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[pveam]=$!
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get /cluster/nextid >"${dir}/nextid.out" 2>/dev/null &
+	_CSNG_PROBE_PIDS[nextid]=$!
 }
 
+# Terminate and reap all probe supervisors before removing their files.
+_csng_probe_cleanup() {
+	local pid
+	for pid in "${_CSNG_PROBE_PIDS[@]:-}"; do
+		[[ -n "$pid" ]] || continue
+		kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+	done
+	for pid in "${_CSNG_PROBE_PIDS[@]:-}"; do
+		[[ -n "$pid" ]] || continue
+		wait "$pid" 2>/dev/null || true
+	done
+	_CSNG_PROBE_PIDS=()
+	if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
+		rm -rf -- "$_CSNG_PROBE_DIR"
+		unset _CSNG_PROBE_DIR
+	fi
+}
+
+_csng_probe_signal() {
+	local signal="$1" saved=""
+	_csng_probe_cleanup
+	case "$signal" in
+		HUP) saved="${_CSNG_PROBE_OLD_HUP:-}" ;;
+		INT) saved="${_CSNG_PROBE_OLD_INT:-}" ;;
+		TERM) saved="${_CSNG_PROBE_OLD_TERM:-}" ;;
+	esac
+	trap - "$signal"
+	[[ -n "$saved" ]] && eval "$saved"
+	kill -s "$signal" "$"
+}
+
+_csng_probe_traps_install() {
+	[[ -n "${_CSNG_PROBE_DIR:-}" ]] || return 0
+	trap -p HUP >"$_CSNG_PROBE_DIR/old-hup.trap"
+	trap -p INT >"$_CSNG_PROBE_DIR/old-int.trap"
+	trap -p TERM >"$_CSNG_PROBE_DIR/old-term.trap"
+	IFS= read -r _CSNG_PROBE_OLD_HUP <"$_CSNG_PROBE_DIR/old-hup.trap" || _CSNG_PROBE_OLD_HUP=""
+	IFS= read -r _CSNG_PROBE_OLD_INT <"$_CSNG_PROBE_DIR/old-int.trap" || _CSNG_PROBE_OLD_INT=""
+	IFS= read -r _CSNG_PROBE_OLD_TERM <"$_CSNG_PROBE_DIR/old-term.trap" || _CSNG_PROBE_OLD_TERM=""
+	trap '_csng_probe_signal HUP' HUP
+	trap '_csng_probe_signal INT' INT
+	trap '_csng_probe_signal TERM' TERM
+}
+
+_csng_probe_traps_restore() {
+	local signal saved
+	for signal in HUP INT TERM; do
+		case "$signal" in
+			HUP) saved="${_CSNG_PROBE_OLD_HUP:-}" ;;
+			INT) saved="${_CSNG_PROBE_OLD_INT:-}" ;;
+			TERM) saved="${_CSNG_PROBE_OLD_TERM:-}" ;;
+		esac
+		trap - "$signal"
+		[[ -n "$saved" ]] && eval "$saved"
+	done
+	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM
+}
 
 # ── 5. Define engine module loading helpers ────────────────────────────────────
 # Engine modules are restricted to .func files under core/.
@@ -262,6 +317,7 @@ _CSNG_ENGINE_MODULES=(
 )
 
 _csng_probe_start
+_csng_probe_traps_install
 
 # A complete readable local module set needs no network prefetch. For a
 # partial local core, prefetch remote modules as a fallback; the loader keeps
@@ -282,18 +338,22 @@ fi
 
 _CSNG_LOADED_MODULES=()
 for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
-	_csng_source_func "$_csng_module" || return $?
-	_CSNG_LOADED_MODULES+=("$_csng_module")
+	if _csng_source_func "$_csng_module"; then
+		_CSNG_LOADED_MODULES+=("$_csng_module")
+	else
+		_csng_rc=$?
+		_csng_probe_cleanup
+		_csng_probe_traps_restore
+		return "$_csng_rc"
+	fi
 done
 unset _csng_module
 
 # ── 6. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
 _csng_probe_collect
-if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
-	rm -rf -- "$_CSNG_PROBE_DIR"
-	unset _CSNG_PROBE_DIR
-fi
+_csng_probe_cleanup
+_csng_probe_traps_restore
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
 	_CSNG_PREFETCH_REPORT_ROOT="$_CSNG_PREFETCH_ROOT"
 	rm -rf -- "$_CSNG_PREFETCH_ROOT"
