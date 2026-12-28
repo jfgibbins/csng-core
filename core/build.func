@@ -54,6 +54,7 @@ unset SUDO_USER SUDO_UID SUDO_GID SUDO_HOME SUDO_COMMAND
 
 # Proxmox host commands are slow Perl entry points. Start them once in the
 # background while the remaining engine modules are fetched and sourced.
+declare -gA _CSNG_PROBE_PIDS=()
 _csng_probe_start() {
 	local base dir="" name
 	local names=(pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid)
