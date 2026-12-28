@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_UI_DEFAULTS_LOADED:-}" ]] && return 0
+_CSNG_UI_DEFAULTS_LOADED=1
+
+# UI defaults module placeholder; implementation is pending.
