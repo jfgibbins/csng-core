@@ -207,7 +207,7 @@ _dev_step_end() {
 	ms=$(((${EPOCHREALTIME/[.,]/} - start) / 1000))
 
 	printf '%s %s\n' "$ms" "$key" >> "${d}/done"
-	printf ' %s(%s ms)%s' "${DGN:-}" "$ms" "${CL:-}"
+	printf '%b[DEBUG][timing] +%s ms %b' "${SEARCH:-🔧}" "${YWB:-}" "$ms" "${CL:-}" 
 }
 
 # ==============================================================================
@@ -381,7 +381,7 @@ msg_ok() {
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
 	clear_line
-	_msg_print "$CM" "$msg$(_dev_step_end "$msg")" "$GN"
+	_msg_print "$(_dev_step_end "$msg")$CM" "$msg" "$GN"
 	log_msg "[OK] $msg"
 
 	local sanitized_key
