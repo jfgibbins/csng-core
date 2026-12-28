@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_HOST_SOURCE_ORIGIN_LOADED:-}" ]] && return 0
+_CSNG_HOST_SOURCE_ORIGIN_LOADED=1
+
+# Host source-origin module placeholder.
+# Git-origin detection and source confirmation are not implemented in csng-core.
