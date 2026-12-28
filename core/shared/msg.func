@@ -452,7 +452,7 @@ msg_custom() {
 # Debug output doubles as the developer notification channel.
 # It is enabled by dev_mode and carries no timing or wall-clock decoration.
 msg_debug() {
-	[[ -n "${dev_mode:-}" ]] || return 0
+	[[ "${DEV_MODE_DEBUG:-false}" == "true" ]] || return 0
 	local msg="$*"
 	[[ -n "$msg" ]] || return 0
 	_cs_reattach_output
