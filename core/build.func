@@ -152,7 +152,10 @@ _csng_probe_traps_restore() {
 		trap - "$signal"
 		[[ -n "$saved" ]] && eval "$saved" || true
 	done
-	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM
+	trap - EXIT
+	saved="${_CSNG_PROBE_OLD_EXIT:-}"
+	[[ -n "$saved" ]] && eval "$saved" || true
+	unset _CSNG_PROBE_OLD_HUP _CSNG_PROBE_OLD_INT _CSNG_PROBE_OLD_TERM _CSNG_PROBE_OLD_EXIT
 }
 
 # ── 5. Define engine module loading helpers ────────────────────────────────────
