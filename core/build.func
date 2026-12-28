@@ -329,37 +329,11 @@ _csng_prefetch_cleanup() {
 	unset _CSNG_PREFETCH_ROOT
 }
 
-_csng_source_func() {
-	local rel="${1:?relative engine path}" file tmp rc
-	_csng_engine_path "$rel" || {
-		printf 'CSNG engine: rejected module path: %s\n' "$rel" >&2
-		return 2
-	}
-	if file="$(_csng_local_path "$rel")"; then
-		# shellcheck disable=SC1090
-		source "$file"
-		return $?
-	else
-		rc=$?
-		((rc == 1)) || return "$rc"
-	fi
-	tmp="$(mktemp)" || return 1
-	if ! csng_fetch core "$rel" > "$tmp"; then
-		rm -f -- "$tmp"
-		printf 'CSNG engine: unable to fetch %s\n' "$rel" >&2
-		return 1
-	fi
-	# shellcheck disable=SC1090
-	source "$tmp"
-	rc=$?
-	rm -f -- "$tmp"
-	return "$rc"
-}
 
 # ── 6. Load PVE platform ────────────────────────────────────────────────────────
 # Source initializes platform detection and starts PVE probes before remaining engine modules are prefetched.
 _CSNG_LOADED_MODULES=()
-_csng_source_func core/pve/platform.func || {
+_csng_source_repo_file core core/pve/platform.func || {
 	_csng_rc=$?
 	_csng_boot_fatal "Unable to load required engine module" "PVE platform initialization" \
 		"core/pve/platform.func" "" "${CSNG_CORE_URL}/core/pve/platform.func" "$_csng_rc"
