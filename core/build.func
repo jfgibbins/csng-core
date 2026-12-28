@@ -478,10 +478,20 @@ _csng_source_func() {
 # The manifest is for prefetch only. Consumers source modules when required.
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
+	core/api/api.func
+	core/core.func
+	core/error_handler.func
 	core/dev-mode.func
 	core/debug-trap.func
 	core/lxc/platform.func
 	core/pve/lxc.func
+	core/host/validate.func
+	core/ui/validate.func
+	core/ui/defaults.func
+	core/ui/advanced.func
+	core/ui/menu.func
+	core/ui/build-ui.func
+	core/pve/backend.func
 )
 
 _csng_probe_start
