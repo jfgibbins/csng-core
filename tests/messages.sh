@@ -63,9 +63,9 @@ assert_log "[OK] operation completed"
 
 # DEBUG-trap timing is consumed by the normal message formatter.
 DEV_MODE_TIMING=true
-_CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEBUG][timing] +7 ms ${CL}"
+_CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +7 ms ${CL}"
 timing_output="$(msg_ok "timed completion")"
-[[ "$timing_output" == *"[DEBUG][timing] +7 ms"* ]] || fail "trap timing prefix was not rendered"
+[[ "$timing_output" == *"[DEV] +7 ms"* ]] || fail "trap timing prefix was not rendered"
 [[ "$timing_output" == *"✔️ "* ]] || fail "msg_ok completion icon was missing after timing prefix"
 [[ "$timing_output" == *"timed completion"* ]] || fail "msg_ok text was missing after timing prefix"
 [[ "$timing_output" != *
@@ -113,9 +113,17 @@ declare -F msg_dev >/dev/null && fail "retired msg_dev function still exists"
 
 printf '\nPASS message lifecycle, severity tiers, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
 \n'* ]] || fail "timing prefix and msg_ok output were split across lines"
-[[ "$timing_output" != *"[DEBUG][timing] +7 ms"[[:space:]]*"[DEBUG][timing]"* ]] || fail "duplicate timing prefixes were rendered"
+[[ "$timing_output" != *"[DEV] +7 ms"[[:space:]]*"[DEBUG][timing]"* ]] || fail "duplicate timing prefixes were rendered"
 assert_log "[OK] timed completion"
 unset DEV_MODE_TIMING
+
+# DEBUG-trap timing is rendered with the actual informational message.
+_CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +9 ms ${CL}"
+info_timing_output="$(msg_info "timed informational step" 2>&1)"
+[[ "$info_timing_output" == *"[DEV] +9 ms"* ]] || fail "development timing prefix was not rendered with msg_info"
+[[ "$info_timing_output" == *"⏳"* ]] || fail "msg_info hourglass was missing after timing prefix"
+[[ "$info_timing_output" == *"timed informational step"* ]] || fail "msg_info text was missing after timing prefix"
+[[ "$info_timing_output" != *"[DEBUG]"* && "$info_timing_output" != *"[timing]"* ]] || fail "development timing used debug/timing labels"
 
 # Warning and error terminate the active step display.
 msg_info "warning step"
