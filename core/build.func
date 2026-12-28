@@ -111,7 +111,7 @@ _csng_probe_signal() {
 	esac
 	trap - "$signal"
 	[[ -n "$saved" ]] && eval "$saved" || true
-	kill -s "$signal" "$"
+	kill -s "$signal" "${BASHPID}"
 }
 
 _csng_probe_traps_install() {
