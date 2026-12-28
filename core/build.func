@@ -515,20 +515,6 @@ _CSNG_LOADED_MODULES+=(core/lxc/platform.func)
 # Materialize background probe results before removing their temporary files.
 _csng_probe_collect
 
-# Proxmox probes are optional environment discovery. Report failures without
-# blocking bootstrap; missing prerequisites simply mean no probes were started.
-_csng_probe_failures=()
-for _csng_probe in pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid; do
-	_csng_probe_rc="${_CSNG_PROBE_STATUS[$_csng_probe]:-}"
-	if [[ -n "$_csng_probe_rc" && "$_csng_probe_rc" != "0" ]]; then
-		_csng_probe_failures+=("$_csng_probe ($_csng_probe_rc)")
-	fi
-done
-if (("${#_csng_probe_failures[@]}" > 0)) && declare -F msg_warn > /dev/null 2>&1; then
-	msg_warn "Optional Proxmox probes failed: ${_csng_probe_failures[*]}. Continuing without those results."
-fi
-unset _csng_probe _csng_probe_rc _csng_probe_failures
-
 _csng_probe_cleanup
 _csng_probe_traps_restore
 
