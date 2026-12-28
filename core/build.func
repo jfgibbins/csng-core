@@ -25,16 +25,22 @@ _CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeou
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
 	core/api/api.func
+	core/api/exitcodes.func
+	core/api/errorlog.func
+	core/api/sysinfo.func
+	core/api/telemetry.func
 	core/core.func
 	core/error_handler.func
 	core/dev-mode.func
 	core/debug-trap.func
 	core/host/validate.func
+	core/host/preflight.func
 	core/ui/validate.func
 	core/ui/defaults.func
 	core/ui/advanced.func
 	core/ui/menu.func
 	core/ui/build-ui.func
+	core/lxc/install.func
 	core/pve/backend.func
 )
 
