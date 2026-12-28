@@ -269,35 +269,64 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 done
 unset _csng_module
 
-# Populate host facts and resolve the execution context after backend modules load.
-csng_host_probe
-csng_platform_detect >/dev/null
-csng_guest_os_detect || true
-
+# ── 6. Finish engine initialization ────────────────────────────────────────────
+# Materialize background probe results before removing their temporary files.
+_csng_probe_collect
+if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
+	rm -rf -- "$_CSNG_PROBE_DIR"
+	unset _CSNG_PROBE_DIR
+fi
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
 	rm -rf -- "$_CSNG_PREFETCH_ROOT"
 	unset _CSNG_PREFETCH_ROOT
 fi
 
-# ── 7. Mark bootstrap complete ─────────────────────────────────────────────────
-# The dispatch guard prevents this entry point from loading twice.
+# ── 7. Resolve execution context and complete bootstrap ────────────────────────
+csng_host_probe
+csng_platform_detect >/dev/null
+csng_runtime_os_detect || true
+_CSNG_BOOTSTRAP_COMPLETE=1
+export _CSNG_BOOTSTRAP_COMPLETE
 
-# ── 8. Report bootstrap state ──────────────────────────────────────────────────
-# Set DEBUG_CSNG=1 to display the resolved bootstrap state.
-if [[ "${DEBUG_CSNG:-${CSNG_DEBUG:-0}}" == "1" ]]; then
-	printf '\nCSNG build bootstrap\n'
-	printf '  Core:\n'
-	printf '    Root:            %s\n' "${CSNG_CORE_ROOT:-<unset>}"
-	printf '    Default URL:     %s\n' "${_CSNG_CORE_DEFAULT_URL:-<unset>}"
-	printf '    URL:             %s\n' "${CSNG_CORE_URL:-<unset>}"
-	printf '  Scripts:\n'
-	printf '    Root:            %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
-	printf '    Default URL:     %s\n' "${_CSNG_SCRIPTS_DEFAULT_URL:-<unset>}"
-	printf '    URL:             %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
-	printf '  Loaded modules:\n'
-	for _csng_module in "${_CSNG_LOADED_MODULES[@]}"; do
-		printf '    - %s\n' "$_csng_module"
+# ── 8. Structured build report ─────────────────────────────────────────────────
+_csng_build_report() {
+	[[ ",${dev_mode:-}," == *,build,* ]] || return 0
+	local value name
+	printf '\nCSNG Build Initialization\n'
+	printf '%s\n' '════════════════════════════════════════════════════'
+	printf '\nSources & Locations\n'
+	printf '  Core URL:          %s\n' "${CSNG_CORE_URL:-<unset>}"
+	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
+	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
+	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
+	printf '  Prefetch root:     %s\n' "${_CSNG_PREFETCH_ROOT:-<cleaned after load>}"
+	printf '\nEngine\n'
+	printf '  Initialization:    %s\n' "${_CSNG_BOOTSTRAP_COMPLETE:+complete}"
+	printf '  Modules:\n'
+	for name in "${_CSNG_LOADED_MODULES[@]}"; do printf '    [loaded] %s\n' "$name"; done
+	printf '  Dev modes:         %s\n' "${dev_mode:-<none>}"
+	printf '\nRuntime\n'
+	printf '  OS:                %s\n' "${_CSNG_RUNTIME_OS:-<unavailable>}"
+	printf '  OS version:        %s\n' "${_CSNG_RUNTIME_OS_VERSION:-<unavailable>}"
+	printf '  OS codename:       %s\n' "${_CSNG_RUNTIME_OS_CODENAME:-<unavailable>}"
+	printf '  Kernel:            %s\n' "${_CSNG_HOST_KERNEL:-<unavailable>}"
+	printf '  Architecture:      %s\n' "${_CSNG_HOST_ARCH:-<unavailable>}"
+	printf '  VM virtualization: %s\n' "${_CSNG_HOST_VIRT:-none}"
+	printf '  Container:         %s\n' "${_CSNG_HOST_CONTAINER:-none}"
+	printf '\nPlatform\n'
+	printf '  Detected:          %s\n' "${_CSNG_PLATFORM:-<unavailable>}"
+	printf '  LXC backend:       %s\n' "$(csng_pve_lxc_available && printf available || printf unavailable)"
+	printf '\nProxmox VE\n'
+	value="$(csng_pve_version 2>/dev/null)" && printf '  Version:           %s\n' "$value" || printf '  Version:           unavailable (probe rc %s)\n' "$(csng_pve_probe_rc pveversion 2>/dev/null || printf 'unknown')"
+	printf '  Next guest ID:     %s\n' "$(csng_pve_nextid 2>/dev/null || printf unavailable)"
+	printf '\nStorage\n'
+	for name in pvesm pvesm_rootdir pvesm_vztmpl; do
+		printf '  %s (rc %s):\n' "$name" "$(csng_pve_probe_rc "$name" 2>/dev/null || printf 'not queried')"
+		csng_pve_probe_read "$name" 2>/dev/null | sed 's/^/    /' || printf '    unavailable\n'
 	done
-	printf '  Bootstrap:         complete\n\n'
-	unset _csng_module
-fi
+	printf '\nTemplates & Allocation\n'
+	printf '  System templates (rc %s):\n' "$(csng_pve_probe_rc pveam 2>/dev/null || printf 'not queried')"
+	csng_pve_template_catalog 2>/dev/null | sed 's/^/    /' || printf '    unavailable\n'
+	printf '%s\n\n' '════════════════════════════════════════════════════'
+}
+_csng_build_report
