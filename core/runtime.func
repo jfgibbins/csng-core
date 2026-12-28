@@ -2,3 +2,84 @@
 
 [[ -n "${_CSNG_RUNTIME_LOADED:-}" ]] && return 0
 _CSNG_RUNTIME_LOADED=1
+
+# Wait for a background host probe and print its captured output.
+_csng_probe_read() {
+	local name="${1:?probe name}" rc_file="${_CSNG_PROBE_DIR:-}/${1}.rc" n=0
+	[[ -n "${_CSNG_PROBE_DIR:-}" && -f "${_CSNG_PROBE_DIR}/${name}.out" ]] || return 1
+	while [[ ! -f "$rc_file" ]]; do
+		((n++ < 1200)) || return 1
+		sleep 0.05
+	done
+	[[ "$(cat -- "$rc_file")" == "0" ]] || return 1
+	cat -- "${_CSNG_PROBE_DIR}/${name}.out"
+}
+
+_csng_probe_rc() {
+	local name="${1:?probe name}" rc_file="${_CSNG_PROBE_DIR:-}/${1}.rc" n=0
+	[[ -n "${_CSNG_PROBE_DIR:-}" && -f "${_CSNG_PROBE_DIR}/${name}.out" ]] || return 1
+	while [[ ! -f "$rc_file" ]]; do
+		((n++ < 1200)) || return 1
+		sleep 0.05
+	done
+	cat -- "$rc_file"
+}
+
+# Capture facts about the machine running the engine, independently of the
+# platform on which a guest will later be created.
+csng_host_probe() {
+	local os_file=/etc/os-release
+	_CSNG_HOST_OS=""
+	_CSNG_HOST_OS_VERSION=""
+	_CSNG_HOST_OS_CODENAME=""
+	_CSNG_HOST_KERNEL="$(uname -r 2>/dev/null || true)"
+	_CSNG_HOST_ARCH="$(uname -m 2>/dev/null || true)"
+	if [[ -r "$os_file" ]]; then
+		while IFS='=' read -r key value; do
+			value="${value%\"}"
+			value="${value#\"}"
+			case "$key" in
+				ID) _CSNG_HOST_OS="$value" ;;
+				VERSION_ID) _CSNG_HOST_OS_VERSION="$value" ;;
+				VERSION_CODENAME) _CSNG_HOST_OS_CODENAME="$value" ;;
+			esac
+		done < "$os_file"
+	fi
+	_CSNG_HOST_VIRT="$(systemd-detect-virt --vm 2>/dev/null || true)"
+	_CSNG_HOST_CONTAINER="$(systemd-detect-virt --container 2>/dev/null || true)"
+	export _CSNG_HOST_OS _CSNG_HOST_OS_VERSION _CSNG_HOST_OS_CODENAME
+	export _CSNG_HOST_KERNEL _CSNG_HOST_ARCH _CSNG_HOST_VIRT _CSNG_HOST_CONTAINER
+}
+
+# Resolve the execution platform, not the requested guest platform.
+csng_platform_detect() {
+	local container=""
+	if command -v pveversion >/dev/null 2>&1; then
+		_CSNG_PLATFORM="pve"
+	elif [[ -n "${_CSNG_HOST_CONTAINER:-}" ]]; then
+		_CSNG_PLATFORM="container"
+	elif [[ -e /.dockerenv || -e /run/.containerenv ]]; then
+		_CSNG_PLATFORM="container"
+	else
+		container="$(systemd-detect-virt --container 2>/dev/null || true)"
+		[[ -n "$container" ]] && _CSNG_PLATFORM="container" || _CSNG_PLATFORM="host"
+	fi
+	export _CSNG_PLATFORM
+	printf '%s\n' "$_CSNG_PLATFORM"
+}
+
+# Inside a container, the running OS is authoritative. Preserve values already
+# supplied by the caller; otherwise fill them from the guest's os-release.
+csng_guest_os_detect() {
+	local file=/etc/os-release key value
+	[[ "$(csng_platform_detect)" == "container" && -r "$file" ]] || return 1
+	while IFS='=' read -r key value; do
+		value="${value%\"}"
+		value="${value#\"}"
+		case "$key" in
+			ID) [[ -n "${var_os:-}" ]] || var_os="$value" ;;
+			VERSION_ID) [[ -n "${var_version:-}" ]] || var_version="$value" ;;
+		esac
+	done < "$file"
+	export var_os var_version
+}
