@@ -474,8 +474,8 @@ _csng_source_func() {
 	return "$rc"
 }
 
-# ── 7. Load engine modules ────────────────────────────────────────────────────
-# Keep the module list in load order; the same list drives prefetch and sourcing.
+# ── 7. Prefetch engine files and source the platform detector ─────────────────
+# The manifest is for prefetch only. Consumers source modules when required.
 _CSNG_ENGINE_MODULES=(
 	core/shared/msg.func
 	core/dev-mode.func
@@ -487,9 +487,8 @@ _CSNG_ENGINE_MODULES=(
 _csng_probe_start
 _csng_probe_traps_install
 
-# A complete readable local module set needs no network prefetch. For a
-# partial local core, prefetch remote modules as a fallback; the loader keeps
-# local files first and uses prefetched files only where local files are absent.
+# A complete readable local module set needs no network prefetch. Otherwise,
+# retain fetched files for later on-demand sourcing by downstream consumers.
 _csng_local_modules_complete() {
 	local rel
 	[[ -n "${CSNG_CORE_ROOT:-}" ]] || return 1
@@ -499,51 +498,18 @@ _csng_local_modules_complete() {
 	return 0
 }
 
-_CSNG_PREFETCH_ROOT=""
 if ! _csng_local_modules_complete; then
 	_csng_prefetch core "${_CSNG_ENGINE_MODULES[@]}" || true
 fi
 
 _CSNG_LOADED_MODULES=()
-for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
-	if _csng_source_func "$_csng_module"; then
-		_CSNG_LOADED_MODULES+=("$_csng_module")
-	else
-		_csng_rc=$?
-		_csng_failure_source=""
-		_csng_failure_url="${CSNG_CORE_URL}/$_csng_module"
-		if _csng_failure_source="$(_csng_local_path "$_csng_module" 2> /dev/null)"; then
-			:
-		elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" && -f "$_CSNG_PREFETCH_ROOT/$_csng_module" ]]; then
-			_csng_failure_source="$_CSNG_PREFETCH_ROOT/$_csng_module"
-		fi
-
-		if [[ " ${_CSNG_LOADED_MODULES[*]} " == *" core/shared/msg.func "* ]] && declare -F msg_emerg > /dev/null 2>&1; then
-			msg_emerg "Unable to load required engine module: $_csng_module; source: ${_csng_failure_source:-remote fetch or source}; URL: $_csng_failure_url; status: $_csng_rc" "$_csng_rc"
-		fi
-		_csng_boot_fatal \
-			"Unable to load required engine module" \
-			"engine module loading" \
-			"$_csng_module" \
-			"${_csng_failure_source:-remote fetch or source}" \
-			"$_csng_failure_url" \
-			"$_csng_rc"
-		return "$_csng_rc"
-	fi
-done
-unset _csng_module
-
-# Parse developer modes after their module is loaded. Timing begins here:
-# engine-module loading is deliberately outside the measured runtime.
-_CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
-export _CSNG_TIMING_START
-parse_dev_mode
-parse_debug_mode
-
-# Initialize shared functions and terminal state once for every consumer.
-load_functions
-
-csng_debug_trap_install
+_csng_source_func core/lxc/platform.func || {
+	_csng_rc=$?
+	_csng_boot_fatal "Unable to load required engine module" "platform detection" \
+		"core/lxc/platform.func" "" "${CSNG_CORE_URL}/core/lxc/platform.func" "$_csng_rc"
+	return "$_csng_rc"
+}
+_CSNG_LOADED_MODULES+=(core/lxc/platform.func)
 
 # ── 8. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
@@ -565,10 +531,6 @@ unset _csng_probe _csng_probe_rc _csng_probe_failures
 
 _csng_probe_cleanup
 _csng_probe_traps_restore
-if (("${#_CSNG_PREFETCH_ROOTS[@]}" > 0)); then
-	_CSNG_PREFETCH_REPORT_ROOT="${_CSNG_PREFETCH_ROOTS[core]:-}"
-	_csng_prefetch_cleanup
-fi
 
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
@@ -620,8 +582,7 @@ _csng_build_report() {
 	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
 	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
-	[[ -n "${_CSNG_PREFETCH_REPORT_ROOT:-}" ]] && printf '  Prefetch root:     %s (cleaned after load)\n' "$_CSNG_PREFETCH_REPORT_ROOT"
-	printf '\nEngine\n'
+		printf '\nEngine\n'
 	printf '  Initialization:    %s\n' "${_CSNG_BOOTSTRAP_COMPLETE:+complete}"
 	printf '  Modules:\n'
 	for name in "${_CSNG_LOADED_MODULES[@]}"; do printf '    [loaded] %s\n' "$name"; done
@@ -652,7 +613,6 @@ _csng_build_report() {
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 _csng_build_report
-unset _CSNG_PREFETCH_REPORT_ROOT
 
 # Explicit opt-in for visually checking the public fatal-message path.
 [[ "${CSNG_DEMO_FATAL:-0}" == "1" ]] && msg_emerg "Demonstration fatal error from core/build.func" 23
