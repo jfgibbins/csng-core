@@ -180,7 +180,7 @@ csng_platform_detect() {
 		_CSNG_PLATFORM="host"
 	fi
 	export _CSNG_PLATFORM
-	printf '%s\\n' "$_CSNG_PLATFORM"
+	printf '%s\n' "$_CSNG_PLATFORM"
 }
 
 # Start PVE probes as soon as this module is sourced. as soon as this module is sourced.
