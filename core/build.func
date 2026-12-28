@@ -563,8 +563,10 @@ _csng_build_report_failure() {
 	printf '\nCSNG Build Initialization (incomplete)\n'
 	printf '%s\n' '════════════════════════════════════════════════════'
 	printf '\nSources & Locations\n'
+	printf '  Core default:      %s\n' "${_CSNG_CORE_DEFAULT_URL:-<unset>}"
 	printf '  Core URL:          %s\n' "${CSNG_CORE_URL:-<unset>}"
 	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
+	printf '  Scripts default:   %s\n' "${_CSNG_SCRIPTS_DEFAULT_URL:-<unset>}"
 	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
 	printf '\nEngine\n'
@@ -611,8 +613,10 @@ _csng_build_report() {
 	printf '\nCSNG Build Initialization\n'
 	printf '%s\n' '════════════════════════════════════════════════════'
 	printf '\nSources & Locations\n'
+	printf '  Core default:      %s\n' "${_CSNG_CORE_DEFAULT_URL:-<unset>}"
 	printf '  Core URL:          %s\n' "${CSNG_CORE_URL:-<unset>}"
 	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
+	printf '  Scripts default:   %s\n' "${_CSNG_SCRIPTS_DEFAULT_URL:-<unset>}"
 	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
 	printf '\nEngine\n'
