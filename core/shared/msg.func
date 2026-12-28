@@ -348,7 +348,7 @@ msg_info() {
 		printf '\r\033[K%b%b%b\n' "$HOURGLASS" "${YW}" "${msg}${CL}" >&2
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
-			echo -en "\n${YWB}[PAUSE]${CL} Press Enter to continue..." >&2
+			printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
 			read -r < /dev/tty
 		fi
 
@@ -434,19 +434,18 @@ msg_fatal() {
 msg_custom() {
 	_cs_reattach_output
 
-	local symbol="${1:-"[*]"}"
-	local color="${2:-"\e[36m"}"
+	local symbol="${1:-[*]}"
+	local color="${2:-\e[36m}"
 	local msg="${3:-}"
 
 	[[ -z "$msg" ]] && return
 
 	stop_spinner
-	echo -e "${BFR:-}${TAB:-  }${symbol}${TAB:-  }${color}${msg}${CL:-\e[0m}"
+	_msg_print "${TAB:-  }${symbol}${TAB:-  }" "$msg" "$color"
 	log_msg "$msg"
 
 	_msg_block_resume
 }
-
 msg_debug() {
 	[[ "${var_full_verbose:-0}" == "1" ]] || return 0
 	[[ "${var_verbose:-0}" != "1" ]] && var_verbose=1
@@ -458,7 +457,7 @@ msg_url() {
 	local icon="$1" service="$2" url="$3"
 
 	if (($# != 3)); then
-		echo "ERROR: Usage: msg_url ICON SERVICE URL" >&2
+		printf 'ERROR: Usage: msg_url ICON SERVICE URL\n' >&2
 		return 1
 	fi
 
