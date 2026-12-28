@@ -50,7 +50,6 @@ var_unprivileged="${var_unprivileged:-1}"
 # Stage 1: script initialization
 header_info "$APP"
 variables
-color
 catch_errors
 
 # Stage 2: create and start the container
