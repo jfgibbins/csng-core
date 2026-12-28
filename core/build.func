@@ -22,7 +22,7 @@ CSNG_CORE_URL="${CSNG_CORE_URL:-$_CSNG_CORE_DEFAULT_URL}"
 # ── 3. Resolve engine root ────────────────────────────────────────────────────
 # This file lives at <engine>/build.func, so its containing directory is the engine root.
 if [[ -z "${CSNG_CORE_ROOT:-}" && -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
-	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd -P)" || return 1
+	_csng_this_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd -P)" || _csng_this_dir=""
 	[[ "${_csng_this_dir##*/}" == "core" ]] && CSNG_CORE_ROOT="$_csng_this_dir"
 	unset _csng_this_dir
 fi
@@ -33,7 +33,7 @@ fi
 if [[ -z "${CSNG_SCRIPTS_ROOT:-}" ]]; then
 	_csng_caller="${_CSNG_ENTRY_SCRIPT:-${BASH_SOURCE[-1]:-}}"
 	if [[ -n "$_csng_caller" && -f "$_csng_caller" ]]; then
-		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" > /dev/null 2>&1 && pwd -P)" || return 1
+		_csng_dir="$(cd -- "$(dirname -- "$_csng_caller")" > /dev/null 2>&1 && pwd -P)" || _csng_dir=""
 		while [[ "$_csng_dir" != "/" ]]; do
 			if [[ "${_csng_dir%/*}" == */builds && -d "$_csng_dir/ct" && -d "$_csng_dir/install" && -d "$_csng_dir/vm" ]]; then
 				CSNG_SCRIPTS_ROOT="$_csng_dir"
@@ -362,6 +362,10 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 		_csng_rc=$?
 		_csng_probe_cleanup
 		_csng_probe_traps_restore
+		if declare -F msg_fatal >/dev/null 2>&1; then
+			msg_fatal "Unable to load required engine module: $_csng_module" "$_csng_rc"
+		fi
+		printf 'CSNG engine: unable to load required engine module: %s (status %s)\\n' "$_csng_module" "$_csng_rc" >&2
 		return "$_csng_rc"
 	fi
 done
@@ -370,6 +374,21 @@ unset _csng_module
 # ── 8. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
 _csng_probe_collect
+
+# Proxmox probes are optional environment discovery. Report failures without
+# blocking bootstrap; missing prerequisites simply mean no probes were started.
+_csng_probe_failures=()
+for _csng_probe in pveversion pvesm pvesm_rootdir pvesm_vztmpl pveam nextid; do
+	_csng_probe_rc="${_CSNG_PROBE_STATUS[$_csng_probe]:-}"
+	if [[ -n "$_csng_probe_rc" && "$_csng_probe_rc" != "0" ]]; then
+		_csng_probe_failures+=("$_csng_probe ($_csng_probe_rc)")
+	fi
+done
+if (("${#_csng_probe_failures[@]}" > 0)) && declare -F msg_warn >/dev/null 2>&1; then
+	msg_warn "Optional Proxmox probes failed: ${_csng_probe_failures[*]}. Continuing without those results."
+fi
+unset _csng_probe _csng_probe_rc _csng_probe_failures
+
 _csng_probe_cleanup
 _csng_probe_traps_restore
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
@@ -381,7 +400,9 @@ fi
 # ── 9. Resolve execution context and complete bootstrap ────────────────────────
 csng_host_probe
 csng_platform_detect >/dev/null
-csng_runtime_os_detect || true
+if ! csng_runtime_os_detect; then
+	msg_warn "Runtime OS metadata is unavailable; continuing without it."
+fi
 _CSNG_BOOTSTRAP_COMPLETE=1
 export _CSNG_BOOTSTRAP_COMPLETE
 
