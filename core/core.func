@@ -16,3 +16,15 @@ _csng_probe_rc() {
 	[[ -n "${_CSNG_PROBE_STATUS[$name]+x}" ]] || return 1
 	printf '%s\n' "${_CSNG_PROBE_STATUS[$name]}"
 }
+
+# Forget probe results invalidated by a subsequent PVE change.
+_csng_probe_drop() {
+	local name
+	for name in "$@"; do
+		unset '_CSNG_PROBE_OUTPUT[$name]' '_CSNG_PROBE_STATUS[$name]'
+		if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
+			rm -f -- "${_CSNG_PROBE_DIR}/$name.out" "${_CSNG_PROBE_DIR}/$name.rc" 2>/dev/null
+		fi
+	done
+	return 0
+}
