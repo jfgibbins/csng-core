@@ -61,10 +61,10 @@ check "timed-out probe output is rejected" "fail" "$(csng_pve_probe_read pveam >
 check "all probe supervisors are reaped" "0" "${#_CSNG_PROBE_PIDS[@]}"
 check "probe directory is removed" "yes" "$([[ -z "${_CSNG_PROBE_DIR:-}" ]] && echo yes || echo no)"
 
-# Bootstrap must also work on hosts without Proxmox commands.
+# Bootstrap must also work when Proxmox commands are unavailable.
 mkdir -p "$tmp/no-pve-bin"
-PATH="$tmp/no-pve-bin" CSNG_CORE_ROOT="$CORE_DIR/core" \
-	"$bash_path" -c 'set -euo pipefail; source "$CSNG_CORE_ROOT/build.func"; [[ ${#_CSNG_PROBE_PIDS[@]} -eq 0 ]]; ! csng_pve_probe_rc pveversion'
+CSNG_CORE_ROOT="$CORE_DIR/core" \
+	"$bash_path" -c 'command() { [[ "$1" == "-v" && "$2" == "pveversion" ]] && return 1; builtin command "$@"; }; set -euo pipefail; source "$CSNG_CORE_ROOT/build.func"; [[ ${#_CSNG_PROBE_PIDS[@]} -eq 0 ]]; ! csng_pve_probe_rc pveversion'
 printf 'PASS non-Proxmox bootstrap leaves an empty probe map\n'
 
 check "caller EXIT trap is restored" "yes" "$([[ "$(trap -p EXIT)" == *'rm -rf -- "$tmp"'* ]] && echo yes || echo no)"
