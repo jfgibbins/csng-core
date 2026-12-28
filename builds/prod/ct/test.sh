@@ -14,11 +14,11 @@ var_version="${var_version:-13}"
 var_unprivileged="${var_unprivileged:-1}"
 
 # Run the CT lifecycle.
-# header_info "$APP"
-# variables
-# catch_errors
-# start
-# build_container
-# description
+header_info "$APP"
+variables
+catch_errors
+start
+build_container
+description
 msg_debug build "test"
 msg_ok "Completed successfully!\\n"
