@@ -415,6 +415,13 @@ for _csng_module in "${_CSNG_ENGINE_MODULES[@]}"; do
 done
 unset _csng_module
 
+# Parse developer modes after their module is loaded. Timing begins here:
+# engine-module loading is deliberately outside the measured runtime.
+parse_dev_mode
+_CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
+export _CSNG_TIMING_START
+csng_debug_trap_install
+
 # ── 8. Finish engine initialization ────────────────────────────────────────────
 # Materialize background probe results before removing their temporary files.
 _csng_probe_collect
