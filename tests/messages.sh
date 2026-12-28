@@ -61,62 +61,6 @@ msg_ok "operation completed"
 assert_log "[INFO] operation started"
 assert_log "[OK] operation completed"
 
-# DEBUG-trap timing is consumed by the normal message formatter.
-DEV_MODE_TIMING=true
-_CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +7 ms ${CL}"
-timing_output="$(msg_ok "timed completion")"
-[[ "$timing_output" == *"[DEV] +7 ms"* ]] || fail "trap timing prefix was not rendered"
-[[ "$timing_output" == *"✔️ "* ]] || fail "msg_ok completion icon was missing after timing prefix"
-[[ "$timing_output" == *"timed completion"* ]] || fail "msg_ok text was missing after timing prefix"
-[[ "$timing_output" != *
-
-# Warning and error terminate the active step display.
-msg_info "warning step"
-msg_warn "optional operation was skipped"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
-assert_log "[WARN] optional operation was skipped"
-
-msg_info "error step"
-msg_error "operation failed; execution may continue"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
-[[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
-assert_log "[ERROR] operation failed; execution may continue"
-
-# Remaining syslog severity tiers.
-msg_alert "immediate attention required"
-msg_crit "critical condition"
-msg_notice "significant event"
-assert_log "[ALERT] immediate attention required"
-assert_log "[CRITICAL] critical condition"
-assert_log "[NOTICE] significant event"
-
-# Presentation helpers are not severity levels.
-msg_custom "◆" '\e[36m' "custom message output"
-msg_url "🌐" "Service URL" "https://example.com"
-msg_separator "End of message examples"
-assert_log "custom message output"
-assert_log "Service URL: https://example.com"
-assert_not_logged "[CUSTOM]"
-
-# EMERG is fatal and preserves the requested exit status.
-fatal_status=0
-(
-	msg_emerg "unrecoverable operation failure" 23
-) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
-
-[[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
-assert_log "[EMERG] unrecoverable operation failure"
-
-# Retired names must not be part of the public message API.
-declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
-declare -F msg_dev >/dev/null && fail "retired msg_dev function still exists"
-
-printf '\nPASS message lifecycle, severity tiers, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
-\n'* ]] || fail "timing prefix and msg_ok output were split across lines"
-[[ "$timing_output" != *"[DEV] +7 ms"[[:space:]]*"[DEV] +7 ms"* ]] || fail "duplicate timing prefixes were rendered"
-assert_log "[OK] timed completion"
-unset DEV_MODE_TIMING
-
 # DEBUG-trap timing is rendered with the actual informational message.
 _CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +9 ms ${CL}"
 info_timing_output="$(msg_info "timed informational step" 2>&1)"
