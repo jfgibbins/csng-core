@@ -3,4 +3,5 @@ set -euo pipefail
 
 _test_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 bash "$_test_root/initialization.sh"
+bash "$_test_root/messages.sh"
 bash "$_test_root/probe-lifecycle.sh"
