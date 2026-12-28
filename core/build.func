@@ -7,6 +7,7 @@
 # ── 1. Dispatch guard ─────────────────────────────────────────────────────────
 [[ -n "${_CSNG_BUILD_DISPATCHED:-}" ]] && return 0
 _CSNG_BUILD_DISPATCHED=1
+_CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
 
 # ── 2. Defaults ────────────────────────────────────────────────────────────────
 _CSNG_SCRIPTS_DEFAULT_URL="${_CSNG_SCRIPTS_DEFAULT_URL:-https://raw.githubusercontent.com/jfgibbins/csng/main}"
@@ -236,7 +237,7 @@ _csng_boot_fatal() {
 	local url="${5:-}"
 	local rc="${6:-1}"
 
-	[[ "$rc" =~ ^[0-9]+$ ]] || rc=1
+	[["$rc" =~ ^[0-9]+$ ]] || rc=1
 	rc=$((10#$rc))
 	((rc >= 1 && rc <= 255)) || rc=1
 
@@ -539,7 +540,7 @@ _csng_probe_collect
 _csng_probe_cleanup
 _csng_probe_traps_restore
 
-# ── 9. Resolve execution context and complete bootstrap ────────────────────────
+# ── 9. Resolve execution context and complete bootstrap ───────────────────────
 csng_host_probe
 csng_platform_detect > /dev/null
 
