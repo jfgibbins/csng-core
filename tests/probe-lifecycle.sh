@@ -59,6 +59,7 @@ check "timed-out probe is recorded" "timeout" "$(csng_pve_probe_rc pveam)"
 check "timed-out probe output is rejected" "fail" "$(csng_pve_probe_read pveam >/dev/null && echo ok || echo fail)"
 check "all probe supervisors are reaped" "0" "${#_CSNG_PROBE_PIDS[@]}"
 check "probe directory is removed" "yes" "$([[ -z "${_CSNG_PROBE_DIR:-}" ]] && echo yes || echo no)"
+check "caller EXIT trap is restored" "yes" "$([[ "$(trap -p EXIT)" == *'rm -rf -- "$tmp"'* ]] && echo yes || echo no)"
 
 # Exercise signal cleanup while module loading is still in progress.
 mkdir -p "$tmp/slow-core" "$tmp/slow-bin"
