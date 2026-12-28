@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_UI_ADVANCED_LOADED:-}" ]] && return 0
+_CSNG_UI_ADVANCED_LOADED=1
+
+# Advanced UI module placeholder; implementation is pending.
