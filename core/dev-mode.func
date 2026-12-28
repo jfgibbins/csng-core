@@ -7,4 +7,31 @@
 [[ -n "${_CSNG_DEV_MODE_LOADED:-}" ]] && return 0
 _CSNG_DEV_MODE_LOADED=1
 
-# Developer-mode configuration and feature selection will live here.
+# net is consumed directly by build.func during the pre-module fetch phase.
+# All other modes are parsed once the engine modules have loaded.
+_CSNG_DEV_MODE_FLAGS=(net timing trace debug)
+
+parse_dev_mode() {
+	local mode flag
+	local -a modes=()
+
+	for flag in "${_CSNG_DEV_MODE_FLAGS[@]}"; do
+		export "DEV_MODE_${flag^^}=false"
+	done
+
+	[[ -n "${dev_mode:-}" ]] || return 0
+	IFS=',' read -ra modes <<< "$dev_mode"
+
+	for mode in "${modes[@]}"; do
+		mode="${mode//[[:space:]]/}"
+		[[ -n "$mode" ]] || continue
+		if [[ " ${_CSNG_DEV_MODE_FLAGS[*]} " == *" $mode "* ]]; then
+			export "DEV_MODE_${mode^^}=true"
+		else
+			msg_warn "Unknown dev_mode '$mode' — known modes: ${_CSNG_DEV_MODE_FLAGS[*]}"
+		fi
+	done
+
+	[[ "${DEV_MODE_DEBUG:-false}" == true ]] && msg_debug "Developer diagnostics enabled"
+	[[ "${DEV_MODE_TRACE:-false}" == true ]] && set -x
+}
