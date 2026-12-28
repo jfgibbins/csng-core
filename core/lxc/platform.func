@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_PLATFORM_FUNC_LOADED:-}" ]] && return 0
+_CSNG_PLATFORM_FUNC_LOADED=1
+
+# Facts about the environment executing the engine, not the target guest.
+csng_host_probe() {
+	_CSNG_HOST_KERNEL="$(uname -r 2>/dev/null || true)"
+	_CSNG_HOST_ARCH="$(uname -m 2>/dev/null || true)"
+	_CSNG_HOST_VIRT="$(systemd-detect-virt --vm 2>/dev/null || true)"
+	_CSNG_HOST_CONTAINER="$(systemd-detect-virt --container 2>/dev/null || true)"
+	[[ "$_CSNG_HOST_VIRT" == "none" ]] && _CSNG_HOST_VIRT=""
+	[[ "$_CSNG_HOST_CONTAINER" == "none" ]] && _CSNG_HOST_CONTAINER=""
+	export _CSNG_HOST_KERNEL _CSNG_HOST_ARCH _CSNG_HOST_VIRT _CSNG_HOST_CONTAINER
+}
+
+# Distinguish the Proxmox host from a container update context or other host.
+csng_platform_detect() {
+	local container="${_CSNG_HOST_CONTAINER:-}"
+	if command -v pveversion >/dev/null 2>&1; then
+		_CSNG_PLATFORM="pve"
+	elif [[ -n "$container" || -e /.dockerenv || -e /run/.containerenv ]]; then
+		_CSNG_PLATFORM="container"
+	else
+		_CSNG_PLATFORM="host"
+	fi
+	export _CSNG_PLATFORM
+	printf '%s\\n' "$_CSNG_PLATFORM"
+}
