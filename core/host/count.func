@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+[[ -n "${_CSNG_HOST_COUNT_LOADED:-}" ]] && return 0
+_CSNG_HOST_COUNT_LOADED=1
+
+# Host count module placeholder.
+# Count mode is not implemented in csng-core.
