@@ -279,6 +279,7 @@ if [[ -n "${_CSNG_PROBE_DIR:-}" ]]; then
 	unset _CSNG_PROBE_DIR
 fi
 if [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
+	_CSNG_PREFETCH_REPORT_ROOT="$_CSNG_PREFETCH_ROOT"
 	rm -rf -- "$_CSNG_PREFETCH_ROOT"
 	unset _CSNG_PREFETCH_ROOT
 fi
@@ -301,7 +302,7 @@ _csng_build_report() {
 	printf '  Core root:         %s\n' "${CSNG_CORE_ROOT:-<unset>}"
 	printf '  Scripts URL:       %s\n' "${CSNG_SCRIPTS_URL:-<unset>}"
 	printf '  Scripts root:      %s\n' "${CSNG_SCRIPTS_ROOT:-<unset>}"
-	printf '  Prefetch root:     %s\n' "${_CSNG_PREFETCH_ROOT:-<cleaned after load>}"
+	[[ -n "${_CSNG_PREFETCH_REPORT_ROOT:-}" ]] && printf '  Prefetch root:     %s (cleaned after load)\n' "$_CSNG_PREFETCH_REPORT_ROOT"
 	printf '\nEngine\n'
 	printf '  Initialization:    %s\n' "${_CSNG_BOOTSTRAP_COMPLETE:+complete}"
 	printf '  Modules:\n'
@@ -332,3 +333,4 @@ _csng_build_report() {
 	printf '%s\n\n' '════════════════════════════════════════════════════'
 }
 _csng_build_report
+unset _CSNG_PREFETCH_REPORT_ROOT
