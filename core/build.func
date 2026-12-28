@@ -72,11 +72,11 @@ _csng_probe_start() {
 	for name in "${names[@]}"; do : > "${dir}/${name}.out"; done
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveversion > "${dir}/pveversion.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveversion]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get "/nodes/$(hostname)/storage" --human-readable 1 > "${dir}/storage.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status > "${dir}/storage.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[storage]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get "/nodes/$(hostname)/storage" --content rootdir --human-readable 1 > "${dir}/storage_rootdir.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content rootdir > "${dir}/storage_rootdir.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[storage_rootdir]=$!
-	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesh get "/nodes/$(hostname)/storage" --content vztmpl --human-readable 1 > "${dir}/storage_vztmpl.out" 2> /dev/null &
+	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pvesm status -content vztmpl > "${dir}/storage_vztmpl.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[storage_vztmpl]=$!
 	timeout --signal=TERM --kill-after=2s "${_CSNG_PROBE_TIMEOUT:-60}s" pveam available -section system > "${dir}/pveam.out" 2> /dev/null &
 	_CSNG_PROBE_PIDS[pveam]=$!
