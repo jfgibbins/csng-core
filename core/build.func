@@ -575,13 +575,30 @@ fi
 csng_host_probe
 csng_platform_detect > /dev/null
 
-# Match CS build.func: in a container, the executing environment determines
-# the OS defaults; preserve any values already supplied by the caller.
-if [[ "${_CSNG_PLATFORM:-}" == "container" && -r /etc/os-release ]]; then
-	[[ -n "${var_os:-}" ]] || var_os="$(. /etc/os-release 2>/dev/null && printf '%s' "${ID:-}")"
-	[[ -n "${var_version:-}" ]] || var_version="$(. /etc/os-release 2>/dev/null && printf '%s' "${VERSION_ID:-}")"
+# Read OS metadata from the executing environment. CS performs the same
+# container defaulting in build.func rather than a separate runtime module.
+_CSNG_RUNTIME_OS=""
+_CSNG_RUNTIME_OS_VERSION=""
+_CSNG_RUNTIME_OS_CODENAME=""
+if [[ -r /etc/os-release ]]; then
+	while IFS='=' read -r _csng_os_key _csng_os_value; do
+		_csng_os_value="${_csng_os_value%\\"}"
+		_csng_os_value="${_csng_os_value#\\"}"
+		case "$_csng_os_key" in
+			ID) _CSNG_RUNTIME_OS="$_csng_os_value" ;;
+			VERSION_ID) _CSNG_RUNTIME_OS_VERSION="$_csng_os_value" ;;
+			VERSION_CODENAME) _CSNG_RUNTIME_OS_CODENAME="$_csng_os_value" ;;
+		esac
+	done < /etc/os-release
+fi
+export _CSNG_RUNTIME_OS _CSNG_RUNTIME_OS_VERSION _CSNG_RUNTIME_OS_CODENAME
+
+if [[ "${_CSNG_PLATFORM:-}" == "container" ]]; then
+	[[ -n "${var_os:-}" ]] || var_os="$_CSNG_RUNTIME_OS"
+	[[ -n "${var_version:-}" ]] || var_version="$_CSNG_RUNTIME_OS_VERSION"
 	export var_os var_version
 fi
+unset _csng_os_key _csng_os_value
 
 # ── 10. Load platform UI and backend modules ──────────────────────────────────
 # Match the CS build sequence: UI initialization precedes the PVE backend.
