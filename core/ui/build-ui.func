@@ -21,6 +21,8 @@ _csng_source_func core/error_handler.func || return $?
 _CSNG_LOADED_MODULES+=(core/error_handler.func)
 _csng_source_func core/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev-mode.func)
+_csng_source_func core/debug-trap.func || return $?
+_CSNG_LOADED_MODULES+=(core/debug-trap.func)
 
 load_functions
 catch_errors
