@@ -287,6 +287,8 @@ stop_spinner() {
 # Print one complete message line through a single formatting path.
 _msg_print() {
 	local prefix="${1:-}" message="${2:-}" color_code="${3:-}" suffix="${4:-}"
+	prefix="${_CSNG_TIMING_PREFIX:-}$prefix"
+	unset _CSNG_TIMING_PREFIX
 	printf '%b%s%b%s%b\n' "${BFR:-}" "$prefix" "$color_code" "$message" "${CL:-}${suffix}"
 }
 
