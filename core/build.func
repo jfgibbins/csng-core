@@ -417,9 +417,9 @@ unset _csng_module
 
 # Parse developer modes after their module is loaded. Timing begins here:
 # engine-module loading is deliberately outside the measured runtime.
-parse_dev_mode
 _CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
 export _CSNG_TIMING_START
+parse_dev_mode
 csng_debug_trap_install
 
 # ── 8. Finish engine initialization ────────────────────────────────────────────
