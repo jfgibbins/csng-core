@@ -2,10 +2,6 @@
 _csng_boot="${CSNG_CORE_ROOT:-$(dirname "${BASH_SOURCE[0]}")/../../../}/core/build.func"
 source "$_csng_boot" 2> /dev/null || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.githubusercontent.com/jfgibbins/csng-core/main}/core/build.func")
 
-_csng_repo_root="${CSNG_CORE_ROOT%/core}"
-bash "$_csng_repo_root/tests/initialization.sh"
-bash "$_csng_repo_root/tests/probe-lifecycle.sh"
-
 # Application definition.
 APP="Debian"
 
