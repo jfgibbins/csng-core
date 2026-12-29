@@ -15,10 +15,10 @@ color() {
 	printf -v YWB '\033[93m'   # Bright yellow
 	printf -v BL '\033[36m'    # Cyan
 	printf -v RD '\033[01;31m' # Bold red
-	printf -v EMG '\\033[1;35m'   # Bold bright magenta (EMERG)
-	printf -v ALT '\\033[1;31m'   # Bold bright red (ALERT)
-	printf -v CRT '\\033[38;5;208m' # Orange (CRITICAL)
-	printf -v NTC '\\033[36m'      # Cyan (NOTICE)
+	printf -v EMG '\033[1;35m'   # Bold bright magenta (EMERG)
+	printf -v ALT '\033[1;31m'   # Bold bright red (ALERT)
+	printf -v CRT '\033[38;5;208m' # Orange (CRITICAL)
+	printf -v NTC '\033[36m'      # Cyan (NOTICE)
 	printf -v BGN '\033[4;92m' # Underlined bright green
 	printf -v GN '\033[1;92m'  # Bold bright green
 	printf -v DGN '\033[32m'   # Dark green
