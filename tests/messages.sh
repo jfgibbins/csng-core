@@ -29,11 +29,11 @@ if command -v python3 > /dev/null 2>&1; then
 	#!/usr/bin/env bash
 	source "$CORE_ROOT/lib/message.func"
 	msg_input "Input: " input_value
-	printf '\\ninput=%s\\n' "$input_value"
+	printf '\ninput=%s\n' "$input_value"
 	msg_password "Password: " password_value
-	printf '\\npassword=%s\\n' "$password_value"
+	printf '\npassword=%s\n' "$password_value"
 	msg_pause
-	printf 'pause=done\\n'
+	printf 'pause=done\n'
 	EOF
 	cat > "$tmp/pty-test.py" <<-'PYEOF'
 	import os
@@ -67,9 +67,9 @@ if command -v python3 > /dev/null 2>&1; then
 
 	try:
 	    until(b"Input: ")
-	    os.write(fd, b"visible response\\n")
+	    os.write(fd, b"visible response\n")
 	    until(b"Password: ")
-	    os.write(fd, b"secret response\\n")
+	    os.write(fd, b"secret response\n")
 	    until(b"Press any key to continue...")
 	    os.write(fd, b"x")
 	    while True:
@@ -110,7 +110,7 @@ if command -v python3 > /dev/null 2>&1; then
 	grep -Fq -- "Press any key to continue..." "$tmp/input.pty" || fail "msg_pause did not use its default prompt"
 	grep -Fq -- "pause=done" "$tmp/input.pty" || fail "msg_pause did not return after a keypress"
 else
-	printf 'SKIP interactive input PTY checks (python3 unavailable)\\n'
+	printf 'SKIP interactive input PTY checks (python3 unavailable)\n'
 fi
 # Existing CS colors remain unchanged; additional syslog tiers have dedicated colors.
 [[ "$YW" == $'\033[33m' ]] || fail "CS yellow changed"
