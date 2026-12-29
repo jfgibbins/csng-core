@@ -41,6 +41,7 @@ _PRES_DIAG_TRANSCRIPT=""
 _PRES_HEADER_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
+_PRES_APPENDED_LINES=0
 
 _presentation_dimensions() {
 	local size
@@ -100,6 +101,7 @@ _presentation_append_wrapped() {
 			first = 0
 		}
 	}')
+	_PRES_APPENDED_LINES=${#wrapped[@]}
 	lines+=("${wrapped[@]}")
 	while ((${#lines[@]} > max_lines)); do
 		unset 'lines[0]'
@@ -136,6 +138,26 @@ _presentation_render_panel() {
 			_presentation_put "$row" "$left" "$width" ""
 		fi
 	done
+}
+
+
+# Scroll only the selected panel. DECSTBM sets the vertical scroll region;
+# DECSLRM (xterm-style left/right margins) keeps the adjacent panel untouched.
+_presentation_scroll_panel() {
+	local array_name="$1" top="$2" height="$3" left="$4" width="$5" amount="$6"
+	local -n lines="$array_name"
+	local i first row
+	((amount > 0 && amount < height)) || return 1
+	printf '\033[?69h\033[%d;%dr\033[%d;%ds\033[%d;%dH' \
+		"$top" "$((top + height - 1))" "$left" "$((left + width - 1))" \
+		"$((top + height - 1))" "$left" > /dev/tty
+	for ((i = 0; i < amount; i++)); do printf '\n' > /dev/tty; done
+	first=$(($\{#lines[@]} - amount))
+	for ((i = 0; i < amount; i++)); do
+		row=$((top + height - amount + i))
+		_presentation_put "$row" "$left" "$width" "$\{lines[first + i]}"
+	done
+	printf '\033[r\033[1;%ds\033[?69l' "$_PRES_COLS" > /dev/tty
 }
 
 _presentation_redraw() {
@@ -205,53 +227,52 @@ _presentation_redraw() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_render_stream_panel() {
-	local panel="$1" previous_count="$2"
-	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
+	local panel="$1" previous_count="$2" appended_lines="$3"
+	local rows="$_PRES_ROWS"
 	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
 	fi
-	local header_height=${#_PRES_HEADER_LINES[@]}
+	local header_height=$\{#_PRES_HEADER_LINES[@]}
 	local body_top=$((header_height + _PRES_HEADER_OFFSET))
 	local footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
 	local body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
 	local body_height=$((body_bottom - body_top + 1))
 	local diag_height=0 main_height="$body_height" diag_top=0
-	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
-	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
-	local top height width count i row
+	local side_width=$(( _PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE ))
+	local main_width=$(( _PRES_COLS - side_width - _PRES_BORDER_WIDTH ))
+	local top height width count
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		diag_height=$_PRES_DIAG_HEIGHT
 		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
 		diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
 	fi
-
 	if [[ "$panel" == diagnostics ]]; then
 		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
-		top="$diag_top"
-		height="$diag_height"
-		width="$cols"
-		count="${#_PRES_DIAG_LINES[@]}"
+		top="$diag_top"; height="$diag_height"; width="$_PRES_COLS"
+		count="$\{#_PRES_DIAG_LINES[@]}"
 	else
-		top="$body_top"
-		height="$main_height"
-		width="$main_width"
-		count="${#_PRES_MAIN_LINES[@]}"
+		top="$body_top"; height="$main_height"; width="$main_width"
+		count="$\{#_PRES_MAIN_LINES[@]}"
 	fi
 	((height > 0 && width > 0)) || return 0
 
-	# Before the panel fills, write only the newly appended rows. Once it is
-	# full, older rows shift out and the panel contents must be repositioned.
-	if ((count <= height && previous_count < count)); then
+	if ((previous_count < height && count <= height)); then
+		local i
 		for ((i = previous_count; i < count; i++)); do
-			row=$((top + i))
 			if [[ "$panel" == diagnostics ]]; then
-				_presentation_put "$row" 1 "$width" "${_PRES_DIAG_LINES[i]}"
+				_presentation_put "$((top + i))" 1 "$width" "$\{_PRES_DIAG_LINES[i]}"
 			else
-				_presentation_put "$row" 1 "$width" "${_PRES_MAIN_LINES[i]}"
+				_presentation_put "$((top + i))" 1 "$width" "$\{_PRES_MAIN_LINES[i]}"
 			fi
 		done
+	elif ((appended_lines > 0 && appended_lines < height)); then
+		if [[ "$panel" == diagnostics ]]; then
+			_presentation_scroll_panel _PRES_DIAG_LINES "$top" "$height" 1 "$width" "$appended_lines"
+		else
+			_presentation_scroll_panel _PRES_MAIN_LINES "$top" "$height" 1 "$width" "$appended_lines"
+		fi
 	else
 		if [[ "$panel" == diagnostics ]]; then
 			_presentation_render_panel _PRES_DIAG_LINES "$top" "$height" 1 "$width"
@@ -262,7 +283,7 @@ _presentation_render_stream_panel() {
 }
 
 _presentation_stream() {
-	local panel="$1" line diag_was_enabled previous_count
+	local panel="$1" line diag_was_enabled previous_count appended_lines
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		# Preserve each stream separately for the completed presentation.
 		if [[ "$panel" == diagnostics ]]; then
@@ -271,10 +292,12 @@ _presentation_stream() {
 			diag_was_enabled="$_PRES_DIAG_ENABLED"
 			_PRES_DIAG_ENABLED=true
 			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
+			appended_lines="$_PRES_APPENDED_LINES"
 		else
 			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
 			previous_count="${#_PRES_MAIN_LINES[@]}"
 			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
+			appended_lines="$_PRES_APPENDED_LINES"
 		fi
 
 		# The first diagnostic opens the lower panel and changes the layout.
@@ -282,7 +305,7 @@ _presentation_stream() {
 		if [[ "$panel" == diagnostics && "$diag_was_enabled" != true ]]; then
 			_presentation_redraw
 		else
-			_presentation_render_stream_panel "$panel" "$previous_count"
+			_presentation_render_stream_panel "$panel" "$previous_count" "$appended_lines"
 		fi
 	done
 }
