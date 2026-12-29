@@ -436,7 +436,7 @@ msg_debug() {
 	[[ -n "$msg" ]] || return 0
 	_cs_reattach_output
 	stop_spinner
-	_msg_print "${SEARCH:-🔧}" "[DEBUG][$section] $msg" "${YWB}"
+	_msg_print "${SEARCH:-🔧}" "[DEBUG][$section] $msg" "${DBG}"
 	log_msg "[DEBUG][$section] $msg"
 	_msg_block_resume
 }
