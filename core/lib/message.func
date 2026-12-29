@@ -325,7 +325,11 @@ msg_info() {
 	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
-		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
+		if [[ "${_PRES_ACTIVE:-false}" == true ]]; then
+			printf '%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
+		else
+			printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
+		fi
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
@@ -399,7 +403,7 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	clear_line
+	[[ "${_PRES_ACTIVE:-false}" == true ]] || clear_line
 	_msg_print "$CM" "$msg" "$GN"
 	log_msg "[OK] $msg"
 
