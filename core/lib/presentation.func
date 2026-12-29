@@ -426,7 +426,7 @@ presentation_write() {
 # stdout stream. The spinner subprocess updates only the leading glyph on /dev/tty.
 presentation_status_start() {
 	local line="$1" header_height body_top footer_top body_bottom body_height main_height diag_height=0
-	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s\\n' "$line"; return 0; }
+	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s\n' "$line"; return 0; }
 	presentation_write main "$line"
 	header_height=${#_PRES_HEADER_LINES[@]}
 	body_top=$((header_height + _PRES_HEADER_OFFSET))
@@ -446,7 +446,7 @@ presentation_status_start() {
 presentation_status_frame() {
 	local frame="$1"
 	[[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] || return 0
-	printf '\\033[%d;3H%s' "$_PRES_STATUS_ROW" "$frame" > /dev/tty
+	printf '\033[%d;3H%s' "$_PRES_STATUS_ROW" "$frame" > /dev/tty
 }
 
 # Replace the active status line in the transcript when its operation completes.
@@ -458,7 +458,7 @@ presentation_status_complete() {
 	}
 	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
 	sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
-	printf '%s\\n' "$line" >> "$temp"
+	printf '%s\n' "$line" >> "$temp"
 	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
 	_PRES_MAIN_LINES=()
 	while IFS= read -r line || [[ -n "$line" ]]; do
