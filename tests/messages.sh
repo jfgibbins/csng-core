@@ -28,7 +28,7 @@ if command -v script > /dev/null 2>&1; then
 		script -qec "bash -c 'source \"$CORE_ROOT/lib/message.func\"; msg_input \"Input: \" input_value; printf \"\\\\ninput=%s\\\\n\" \"\\$input_value\"; msg_password \"Password: \" password_value; printf \"\\\\npassword=%s\\\\n\" \"\\$password_value\"; msg_pause; printf \"pause=done\\\\n\"'" /dev/null > "$tmp/input.pty" 2>&1 ||
 		fail "interactive input smoke test failed"
 	grep -Fq -- "Input: visible response" "$tmp/input.pty" || fail "msg_input did not display or capture normal input"
-	grep -Fq -- "Password: **************" "$tmp/input.pty" || fail "msg_password did not mask the entered password"
+	grep -Fq -- "Password: ***************" "$tmp/input.pty" || fail "msg_password did not mask the entered password"
 	grep -Fq -- "password=secret response" "$tmp/input.pty" || fail "msg_password did not return the password value"
 	grep -Fq -- "Press any key to continue..." "$tmp/input.pty" || fail "msg_pause did not use its default prompt"
 	grep -Fq -- "pause=done" "$tmp/input.pty" || fail "msg_pause did not return after a keypress"
