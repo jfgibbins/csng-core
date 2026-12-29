@@ -71,6 +71,4 @@ msg_ok "Presentation test: text input received"
 msg_password "Password: " password_value
 msg_ok "Presentation test: password input received"
 
-msg_info "Presentation test: waiting for pause"
 msg_pause
-msg_ok "Presentation test: pause completed"
