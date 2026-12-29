@@ -295,10 +295,13 @@ msg_input() {
 # Read a password silently using Bash's built-in read support.
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_password() {
-	local prompt="${1:-}" variable="${2:-REPLY}" value status
+	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status
+	tty_settings="$(stty -g < /dev/tty)" || return $?
+	stty -echo < /dev/tty || return $?
 	_msg_input_prompt "$prompt"
-	IFS= read -r -s value < /dev/tty
+	IFS= read -r value < /dev/tty
 	status=$?
+	stty "$tty_settings" < /dev/tty || return $?
 	printf '\n' > /dev/tty
 	((status == 0)) || return "$status"
 	printf -v "$variable" '%s' "$value"
