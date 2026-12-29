@@ -378,3 +378,53 @@ presentation_close() {
 	fi
 	_PRES_ACTIVE=false
 }
+
+
+# Resolve the script identity and render its presentation header.
+# Identity precedence: APP environment, explicit argument, calling script name.
+header_info() {
+	local app="${APP:-${1:-}}"
+	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
+	local scripts_root="" banner_file="" line
+	local -a banner_lines=()
+
+	if [[ -z "$app" ]]; then
+		app="$(basename -- "$caller" .sh)"
+	fi
+
+	if command -v figlet > /dev/null 2>&1; then
+		mapfile -t banner_lines < <(figlet -w 100 "$app")
+	else
+		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
+			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
+		fi
+
+		# Prefer a script-repository banner over a core-repository banner.
+		if [[ -n "$scripts_root" ]]; then
+			for banner_file in \
+				"$scripts_root/vars/community-scripts/headers/$app" \
+				"$scripts_root/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+		if [[ -z "$banner_file" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+			for banner_file in \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app" \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+
+		if [[ -n "$banner_file" ]]; then
+			mapfile -t banner_lines < "$banner_file"
+		else
+			banner_lines=("CS Next-Gen")
+		fi
+	fi
+
+	for line in "${banner_lines[@]}"; do
+		presentation_write header "$line"
+	done
+}
