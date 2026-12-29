@@ -15,14 +15,21 @@ color() {
 	printf -v YWB '\033[93m'   # Bright yellow
 	printf -v BL '\033[36m'    # Cyan
 	printf -v RD '\033[01;31m' # Bold red
-	printf -v EMG '\033[1;35m'   # Bold bright magenta (EMERG)
-	printf -v ALT '\033[1;31m'   # Bold bright red (ALERT)
-	printf -v CRT '\033[38;5;208m' # Orange (CRITICAL)
-	printf -v NTC '\033[36m'      # Cyan (NOTICE)
+	printf -v ORG '\033[38;5;208m' # Orange
 	printf -v BGN '\033[4;92m' # Underlined bright green
 	printf -v GN '\033[1;92m'  # Bold bright green
 	printf -v DGN '\033[32m'   # Dark green
 	printf -v CL '\033[m'      # Reset all formatting
+
+	# Syslog severity colors (emergency through debug).
+	printf -v EMG '\033[1;35m' # Emergency: bold bright magenta
+	printf -v ALT '\033[1;31m' # Alert: bold bright red
+	printf -v CRT '%s' "$ORG"  # Critical: orange
+	printf -v ERR '%s' "$RD"   # Error: bold red
+	printf -v WARN '%s' "$YWB" # Warning: bright yellow
+	printf -v NTC '%s' "$BL"   # Notice: cyan
+	printf -v INF '%s' "$YW"   # Informational: yellow
+	printf -v DBG '%s' "$YWB"  # Debug: bright yellow
 
 	if [[ -n "${dev_mode:-}" ]]; then
 		printf -v BGN '\033[4;91m' # Underlined bright red (dev mode)
@@ -280,7 +287,7 @@ msg_error() {
 	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${CROSS:-✖️ }" "$RD" "[$level] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${CROSS:-✖️ }" "$ERR" "[$level] $msg" "${CL:-}"
 	log_msg "[$level] $msg"
 }
 
@@ -291,7 +298,7 @@ msg_warn() {
 	_MSG_BLOCKS=()
 	[[ -z "${msg}" ]] && return 0
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$YWB" "[WARN] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$WARN" "[WARN] $msg" "${CL:-}"
 	log_msg "[WARN] $msg"
 }
 
@@ -395,13 +402,13 @@ msg_info() {
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
 		if [[ "${_PRES_ACTIVE:-false}" == true ]]; then
-			printf '%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
+			printf '%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
 		else
-			printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
+			printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
 		fi
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
-			printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
+			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}" >&2
 			read -r < /dev/tty
 		fi
 
