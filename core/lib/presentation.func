@@ -381,6 +381,13 @@ presentation_close() {
 		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2> /dev/null || true
 		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2> /dev/null || true
 
+		# The stream readers run in separate processes, so their variable
+		# changes do not reach this shell. Recover diagnostics visibility from
+		# the completed transcript before rebuilding the final screen.
+		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
+			_PRES_DIAG_ENABLED=true
+		fi
+
 		# Keep stdout in the main panel and stderr in diagnostics.
 		_PRES_MAIN_LINES=()
 		_PRES_DIAG_LINES=()
