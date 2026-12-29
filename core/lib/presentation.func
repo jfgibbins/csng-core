@@ -452,6 +452,23 @@ presentation_prompt() {
   ((col > main_width)) && col=$main_width
   printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
 }
+# Append a completed interactive response to the prompt already in the main panel.
+# The caller supplies only display-safe text (password callers pass the mask).
+presentation_prompt_append() {
+	local value="$*" last temp
+	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
+	last="$(tail -n 1 "$_PRES_MAIN_TRANSCRIPT")"
+	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
+	sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+	printf '%s%s\n' "$last" "$value" >> "$temp"
+	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT"
+	_PRES_MAIN_LINES=()
+	while IFS= read -r last || [[ -n "$last" ]]; do
+		_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$last"
+	done < "$_PRES_MAIN_TRANSCRIPT"
+	_presentation_redraw
+}
+
 # Set or replace a key/value entry in the right-hand information panel.
 presentation_side() {
 	local key="${1:-}" value="${2:-}" field
