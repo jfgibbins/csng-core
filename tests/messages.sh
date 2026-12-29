@@ -87,6 +87,7 @@ notice_output="$(msg_notice "significant event" 2>&1)"
 [[ "$alert_output" == *"$ALT"* ]] || fail "msg_alert did not use ALT"
 [[ "$crit_output" == *"$CRT"* ]] || fail "msg_crit did not use CRT"
 [[ "$notice_output" == *"$NTC"* ]] || fail "msg_notice did not use NTC"
+printf '%s\n' "$alert_output" "$crit_output" "$notice_output"
 assert_log "[ALERT] immediate attention required"
 assert_log "[CRITICAL] critical condition"
 assert_log "[NOTICE] significant event"
@@ -104,6 +105,7 @@ fatal_status=0
 ( msg_emerg "unrecoverable operation failure" 23 ) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
 grep -Fq -- "$EMG" "$tmp/emerg.out" || fail "msg_emerg did not use EMG"
 [[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
+cat "$tmp/emerg.out"
 assert_log "[EMERG] unrecoverable operation failure"
 
 declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
