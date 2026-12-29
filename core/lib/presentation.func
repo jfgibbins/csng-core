@@ -38,6 +38,7 @@ _PRES_WRAP_INDENT=4
 _PRES_BANNER_WIDTH=100
 _PRES_MAIN_TRANSCRIPT=""
 _PRES_DIAG_TRANSCRIPT=""
+_PRES_HEADER_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
 
@@ -139,6 +140,13 @@ _presentation_render_panel() {
 
 _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
+
+	# Stream readers are separate processes. Reload header lines written after
+	# they were started so a diagnostics-triggered redraw cannot erase the header.
+	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
+		_PRES_HEADER_LINES=()
+		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
+	fi
 
 	# The diagnostics transcript is shared with the stream readers. Once it
 	# contains output, the diagnostics panel remains enabled for this run.
@@ -251,18 +259,25 @@ presentation_init() {
 	_PRES_PROGRESS=0
 	_PRES_PROGRESS_LABEL=""
 	_PRES_DIAG_ENABLED=false
-	_PRES_MAIN_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-main.XXXXXX")" || return 1
+	_PRES_HEADER_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-header.XXXXXX")" || return 1
+	_PRES_MAIN_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-main.XXXXXX")" || {
+		rm -f "$_PRES_HEADER_TRANSCRIPT"
+		_PRES_HEADER_TRANSCRIPT=""
+		return 1
+	}
 	_PRES_DIAG_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-diag.XXXXXX")" || {
-		rm -f "$_PRES_MAIN_TRANSCRIPT"
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_HEADER_TRANSCRIPT"
 		_PRES_MAIN_TRANSCRIPT=""
+		_PRES_HEADER_TRANSCRIPT=""
 		return 1
 	}
 
 	_presentation_layout
 	[[ "$_PRES_ACTIVE" == true ]] || {
-		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT" "$_PRES_HEADER_TRANSCRIPT"
 		_PRES_MAIN_TRANSCRIPT=""
 		_PRES_DIAG_TRANSCRIPT=""
+		_PRES_HEADER_TRANSCRIPT=""
 		return 1
 	}
 	_presentation_redraw
@@ -285,6 +300,7 @@ presentation_write() {
 		header)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
 				_presentation_append_wrapped _PRES_HEADER_LINES "$_PRES_ROWS" "$_PRES_COLS" "$message" 0
+				printf '%s\n' "$message" >> "$_PRES_HEADER_TRANSCRIPT"
 				_presentation_redraw
 			else
 				printf '%s\n' "$message"
@@ -401,9 +417,10 @@ presentation_close() {
 				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 			done < "$_PRES_DIAG_TRANSCRIPT"
 		fi
-		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT" "$_PRES_HEADER_TRANSCRIPT"
 		_PRES_MAIN_TRANSCRIPT=""
 		_PRES_DIAG_TRANSCRIPT=""
+		_PRES_HEADER_TRANSCRIPT=""
 		_presentation_redraw
 		printf '\033[?25h\033[%d;1H' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
