@@ -261,7 +261,7 @@ install_script() {
 	fi
 
 	# Show APP Header + run preflight checks
-	header_info
+	# header_info
 	run_preflight
 
 	# --- Support CLI argument as direct preset (default, advanced, …) ---
@@ -313,7 +313,7 @@ install_script() {
 		local run_maybe_offer="no"
 		case "$CHOICE" in
 			1 | default | DEFAULT)
-				header_info
+				# header_info
 				echo -e "${DEFAULT}${BOLD}${BL}Using Default Settings on node $PVEHOST_NAME${CL}"
 				VERBOSE="no"
 				METHOD="default"
@@ -323,7 +323,7 @@ install_script() {
 				break
 				;;
 			2 | advanced | ADVANCED)
-				header_info
+				# header_info
 				echo -e "${ADVANCED}${BOLD}${RD}Using Advanced Install on node $PVEHOST_NAME${CL}"
 				METHOD="advanced"
 				base_settings
@@ -342,7 +342,7 @@ install_script() {
 				;;
 			"$APPDEFAULTS_OPTION" | appdefaults | APPDEFAULTS)
 				if [ -f "$(get_app_defaults_path)" ]; then
-					header_info
+					# header_info
 					echo -e "${DEFAULT}${BOLD}${BL}Using App Defaults for ${APP} on node $PVEHOST_NAME${CL}"
 					METHOD="appdefaults"
 					load_vars_file "$(get_app_defaults_path)" "yes" "" "yes" # Force override script defaults, the app's own settings included
@@ -358,11 +358,11 @@ install_script() {
 			"$SETTINGS_OPTION" | settings | SETTINGS)
 				settings_menu
 				# After settings menu, show main menu again
-				header_info
+				# header_info
 				CHOICE=""
 				;;
 			generated | GENERATED)
-				header_info
+				# header_info
 				echo -e "${DEFAULT}${BOLD}${BL}Using Generated Settings on node $PVEHOST_NAME${CL}"
 				VERBOSE="no"
 				METHOD="generated"
