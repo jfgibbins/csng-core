@@ -30,7 +30,7 @@ _PRES_STDERR_PID=""
 
 _presentation_dimensions() {
 	local size
-	size="$(stty size < /dev/tty 2>/dev/null)" || size=""
+	size="$(stty size < /dev/tty 2> /dev/null)" || size=""
 	_PRES_ROWS="${size%% *}"
 	_PRES_COLS="${size##* }"
 	[[ "$_PRES_ROWS" =~ ^[1-9][0-9]*$ ]] || _PRES_ROWS="${LINES:-0}"
@@ -42,7 +42,7 @@ _presentation_layout() {
 	_PRES_ACTIVE=false
 	[[ -t 1 && -t 2 ]] || return 0
 	[[ "$_PRES_COLS" =~ ^[0-9]+$ && "$_PRES_ROWS" =~ ^[0-9]+$ ]] || return 0
-	(( _PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= 24 )) || return 0
+	((_PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= 24)) || return 0
 	_PRES_ACTIVE=true
 }
 
@@ -53,7 +53,7 @@ _presentation_append() {
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		lines+=("$line")
 	done < <(printf '%s\n' "$*")
-	while (( ${#lines[@]} > max_lines )); do
+	while ((${#lines[@]} > max_lines)); do
 		unset 'lines[0]'
 		lines=("${lines[@]}")
 	done
@@ -61,14 +61,14 @@ _presentation_append() {
 
 _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
-	(( width > 0 )) || return 0
+	((width > 0)) || return 0
 	value="${value:0:width}"
 	printf '\033[%d;%dH\033[%dX%s' "$row" "$col" "$width" "$value" > /dev/tty
 }
 
 _presentation_rule() {
 	local row="$1" col="$2" width="$3" char="$4" line
-	(( width > 0 )) || return 0
+	((width > 0)) || return 0
 	printf -v line '%*s' "$width" ''
 	line="${line// /$char}"
 	_presentation_put "$row" "$col" "$width" "$line"
@@ -78,12 +78,12 @@ _presentation_render_panel() {
 	local array_name="$1" top="$2" height="$3" left="$4" width="$5"
 	local -n lines="$array_name"
 	local count="${#lines[@]}" start=0 i row
-	(( height > 0 && width > 0 )) || return 0
-	(( count > height )) && start=$((count - height))
-	for ((i=0; i<height; i++)); do
+	((height > 0 && width > 0)) || return 0
+	((count > height)) && start=$((count - height))
+	for ((i = 0; i < height; i++)); do
 		row=$((top + i))
-		if (( start + i < count )); then
-			_presentation_put "$row" "$left" "$width" "${lines[start+i]}"
+		if ((start + i < count)); then
+			_presentation_put "$row" "$left" "$width" "${lines[start + i]}"
 		else
 			_presentation_put "$row" "$left" "$width" ""
 		fi
@@ -94,12 +94,12 @@ _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
 
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
-	local side_width=$((cols * 32 / 100))
+	local side_width=$((cols * 35 / 100))
 	local main_width=$((cols - side_width - 1))
 	local side_left=$((main_width + 2))
 	local description_length=${#_PRES_DESCRIPTION}
 	local description_col=$((cols - description_length + 1))
-	(( description_col < side_left )) && description_col=$side_left
+	((description_col < side_left)) && description_col=$side_left
 	local description_width=$((cols - description_col + 1))
 	local header_height=${#_PRES_APP_LINES[@]} footer_height=2 diag_height=0
 	local body_top=$((header_height + 2))
@@ -113,10 +113,10 @@ _presentation_redraw() {
 		main_height=$((body_height - diag_height - 1))
 		diag_top=$((body_top + main_height + 1))
 	fi
-	(( main_height >= 4 )) || return 0
+	((main_height >= 4)) || return 0
 
 	local banner_row
-	for ((banner_row=0; banner_row<header_height; banner_row++)); do
+	for ((banner_row = 0; banner_row < header_height; banner_row++)); do
 		_presentation_put "$((banner_row + 1))" 1 "$main_width" "${_PRES_APP_LINES[banner_row]:-}"
 	done
 	_presentation_put 2 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
@@ -124,7 +124,7 @@ _presentation_redraw() {
 	_presentation_put "$((header_height + 1))" "$((main_width + 1))" 1 "╦"
 
 	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
-	for ((row=body_top; row<body_top+main_height; row++)); do
+	for ((row = body_top; row < body_top + main_height; row++)); do
 		_presentation_put "$row" "$((main_width + 1))" 1 "║"
 	done
 	_presentation_render_panel _PRES_SIDE_LINES "$body_top" "$main_height" "$side_left" "$side_width"
@@ -140,9 +140,9 @@ _presentation_redraw() {
 	local bar_width=$((cols - 12))
 	local filled=$((bar_width * _PRES_PROGRESS / 100))
 	local bar=""
-	(( filled > 0 )) && printf -v bar '%*s' "$filled" '' && bar="${bar// /█}"
-	if (( bar_width > filled )); then
-		bar+="$(printf '%*s' "$((bar_width-filled))" '')"
+	((filled > 0)) && printf -v bar '%*s' "$filled" '' && bar="${bar// /█}"
+	if ((bar_width > filled)); then
+		bar+="$(printf '%*s' "$((bar_width - filled))" '')"
 		bar="${bar// /░}"
 	fi
 	_presentation_put "$footer_top" 1 "$cols" "${_PRES_PROGRESS_LABEL}  ${bar}  ${_PRES_PROGRESS}%"
@@ -198,7 +198,7 @@ presentation_init() {
 	_PRES_APP_NAME="${1:-${APP_BANNER:-${APP:-${NSAPP:-CSNG}}}}"
 	_PRES_DESCRIPTION="${2:-${var_description:-}}"
 	_PRES_APP_LINES=()
-	if command -v figlet >/dev/null 2>&1; then
+	if command -v figlet > /dev/null 2>&1; then
 		mapfile -t _PRES_APP_LINES < <(figlet "$_PRES_APP_NAME")
 	fi
 	((${#_PRES_APP_LINES[@]} > 0)) || mapfile -t _PRES_APP_LINES < <(printf '%s\n' "$_PRES_APP_NAME")
@@ -281,8 +281,11 @@ presentation_side() {
 # Enable or disable the independently buffered diagnostics panel.
 presentation_diagnostics() {
 	case "${1:-}" in
-		on|enable|true|yes) _PRES_DIAG_ENABLED=true ;;
-		off|disable|false|no) _PRES_DIAG_ENABLED=false; _PRES_DIAG_LINES=() ;;
+		on | enable | true | yes) _PRES_DIAG_ENABLED=true ;;
+		off | disable | false | no)
+			_PRES_DIAG_ENABLED=false
+			_PRES_DIAG_LINES=()
+			;;
 		*) return 2 ;;
 	esac
 	_presentation_layout
@@ -294,7 +297,7 @@ presentation_progress() {
 	local value="${1:-0}"
 	_PRES_PROGRESS_LABEL="${2:-Progress}"
 	[[ "$value" =~ ^[0-9]+$ ]] || return 2
-	(( value > 100 )) && value=100
+	((value > 100)) && value=100
 	_PRES_PROGRESS="$value"
 	_presentation_redraw
 }
@@ -320,8 +323,8 @@ presentation_close() {
 		exec 3>&- 4>&-
 
 		# Wait until all captured output has reached the transcript.
-		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2>/dev/null || true
-		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2>/dev/null || true
+		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2> /dev/null || true
+		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2> /dev/null || true
 
 		# Keep stdout in the main panel and stderr in diagnostics.
 		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
