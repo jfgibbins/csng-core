@@ -398,8 +398,18 @@ msg_debug() {
 
 
 # Compatibility wrapper for the former developer message function.
-# Route legacy calls through the "dev" debug section.
-msg_dev() { msg_debug dev "$@"; }
+# Preserve its dev_mode gate while routing output through msg_debug.
+msg_dev() {
+	[[ -n "${dev_mode:-}" ]] || return 0
+
+	local saved_all="${_CSNG_DEBUG_MODE_ALL:-false}"
+	local -a saved_sections=("${_CSNG_DEBUG_MODE_SECTIONS[@]:-}")
+
+	_CSNG_DEBUG_MODE_ALL=true
+	msg_debug dev "$@"
+	_CSNG_DEBUG_MODE_ALL="$saved_all"
+	_CSNG_DEBUG_MODE_SECTIONS=("${saved_sections[@]}")
+}
 
 msg_custom() {
 	_cs_reattach_output
