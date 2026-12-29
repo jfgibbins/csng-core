@@ -9,7 +9,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../core/lib/presentation.func
 source "$script_dir/core/lib/presentation.func"
 
-APP_BANNER=$'CSNG CORE\nPRESENTATION TEST'
+APP_BANNER=$'CSNG CORE TEST'
 DESCRIPTION="Message routing smoke test"
 
 msg_output() {
