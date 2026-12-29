@@ -79,17 +79,17 @@ _csng_print_mode_context() {
 dev_mode_context() {
 	_csng_print_mode_context dev "${dev_mode:-}"
 	{
-		printf '\nUpstream CS dev_mode compatibility\n'
-		printf '  %-14s %s\n' "net" "Logs remote fetches with transfer time and URL; curl also reports HTTP status"
-		printf '  %-14s %s\n' "timing" "Upstream times each message step and lists the slowest; CSNG-core has no per-step timing summary"
-		printf '  %-14s %s\n' "trace" "Enables Bash xtrace so executed commands and expanded arguments are printed"
-		printf '  %-14s %s\n' "pause" "Waits for Enter after msg_info displays a new informational step; duplicate messages are suppressed without pausing"
-		printf '  %-14s %s\n' "keep" "Upstream preserves a failed container for inspection; CSNG-core has no failure-preservation mode"
-		printf '  %-14s %s\n' "breakpoint" "Upstream opens an interactive shell on error; CSNG-core has no error breakpoint shell"
-		printf '  %-14s %s\n' "motd" "Upstream configures SSH and MOTD early for inspection of a preserved container; not implemented here"
-		printf '  %-14s %s\n' "logs" "Upstream persists logs under /var/log/community-scripts; CSNG-core writes its run log to /tmp by default and does not implement this mode"
-		printf '  %-14s %s\n' "verbose" "Upstream menu offers this separately via var_verbose; CSNG-core uses var_verbose/VERBOSE for verbose message output"
-		printf '  %-14s %s\n' "ask/menu" "Upstream opens a whiptail developer-mode picker; CSNG-core has no developer-mode picker"
+		printf '\nCommunity Scripts dev_mode options\n'
+		printf '  %-14s %s\n' "net" "Reports remote fetch activity with elapsed time and URL; curl entries include HTTP status"
+		printf '  %-14s %s\n' "timing" "Measures message-step durations and reports the slowest steps (no equivalent timing summary in CSNG-core)"
+		printf '  %-14s %s\n' "trace" "Prints shell commands and their expanded arguments as Bash executes them, with source and line context"
+		printf '  %-14s %s\n' "pause" "Pauses after an informational message is displayed, waiting for Enter before continuing"
+		printf '  %-14s %s\n' "keep" "Keeps a failed container available for inspection (CSNG-core does not preserve failed containers)"
+		printf '  %-14s %s\n' "breakpoint" "Opens an interactive shell when an error occurs (no corresponding error shell in CSNG-core)"
+		printf '  %-14s %s\n' "motd" "Configures SSH and the MOTD early so a preserved container can be inspected (not part of CSNG-core startup)"
+		printf '  %-14s %s\n' "logs" "Stores persistent logs under /var/log/community-scripts; CSNG-core uses its selected run log, defaulting to /tmp/build-<timestamp>.log"
+		printf '  %-14s %s\n' "verbose" "Enables verbose informational output; CSNG-core reads VERBOSE, falling back to var_verbose"
+		printf '  %-14s %s\n' "ask/menu" "Presents a whiptail menu for selecting developer modes (CSNG-core has no interactive mode picker)"
 	} >&2
 }
 
