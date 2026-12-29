@@ -546,9 +546,10 @@ presentation_close() {
 		_PRES_MAIN_TRANSCRIPT=""
 		_PRES_DIAG_TRANSCRIPT=""
 		_PRES_HEADER_TRANSCRIPT=""
-		# Move below the frame and scroll once so the shell prompt cannot
-		# overwrite the presentation footer.
-		printf '\033[%d;1H\n\033[?25h' "$_PRES_ROWS" > /dev/tty
+		# The footer occupies the row above the terminal's final row.
+		# Leave the cursor on that reserved row for the interactive shell prompt;
+		# do not emit a newline, which would scroll the completed frame.
+		printf '\033[%d;1H\033[0m\033[?25h\033[K' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
 		_PRES_STDERR_PID=""
 	fi
