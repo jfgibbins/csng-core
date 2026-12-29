@@ -43,5 +43,5 @@ mode=userdefaults start
 build_container
 description
 
-msg_ok "Completed successfully!\\n"
+msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"

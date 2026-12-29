@@ -39,7 +39,7 @@ _CSNG_LOADED_MODULES+=(core/api/api.func)
 # ==============================================================================
 # 2. Build UI functions
 # ==============================================================================
-
+set_std_mode
 variables() {
 	:
 }
@@ -78,4 +78,3 @@ _CSNG_LOADED_MODULES+=(core/ui/advanced.func)
 # Implemented with CS default source file
 _csng_source_repo_file core core/ui/menu.func || return $?
 _CSNG_LOADED_MODULES+=(core/ui/menu.func)
-
