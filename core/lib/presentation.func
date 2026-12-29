@@ -514,55 +514,42 @@ presentation_status_remove() {
 
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
 presentation_prompt() {
-  local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
-  local header_height body_top footer_top body_bottom body_height main_height
-  local count start row col main_width diag_height=0 last_line
+	local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
+	local header_height body_top footer_top body_bottom body_height main_height
+	local count start row col main_width diag_height=0 last_line
 
-  [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
-  # Freeze asynchronous stream redraws before changing the transcript.
-  # Then force one complete frame so the prompt and all existing lines are
-  # visible before control returns to the terminal input reader.
-  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
-  if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
-    local status_temp="${_PRES_MAIN_TRANSCRIPT}.status"
-    { sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$prompt"; } > "$status_temp" || return 1
-    mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
-    _PRES_STATUS_ACTIVE=false
-  else
-    printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT"
-  fi
-  _presentation_redraw force
+	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
 
-  # Stream readers have private arrays. Reload the shared transcript so
-  # cursor placement uses every line written before this prompt.
-  _PRES_MAIN_LINES=()
-  if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-    local transcript_line
-    while IFS= read -r transcript_line || [[ -n "$transcript_line" ]]; do
-      _presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$transcript_line"
-    done < "$_PRES_MAIN_TRANSCRIPT"
-  fi
+	# Render the prompt through the normal main-panel path before freezing
+	# asynchronous redraws for the duration of the terminal input.
+	if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
+		_presentation_status_write "$prompt"
+		_PRES_STATUS_ACTIVE=false
+	else
+		presentation_write main "$prompt"
+	fi
+	: > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
 
-  header_height=${#_PRES_HEADER_LINES[@]}
-  body_top=$((header_height + _PRES_HEADER_OFFSET))
-  footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
-  body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
-  body_height=$((body_bottom - body_top + 1))
-  main_height=$body_height
-  if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-    diag_height=$_PRES_DIAG_HEIGHT
-    main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
-  fi
-  main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
-  count=${#_PRES_MAIN_LINES[@]}
-  ((count > 0 && main_height > 0)) || return 0
-  start=$((count - main_height))
-  ((start < 0)) && start=0
-  row=$((body_top + count - start - 1))
-  last_line="${_PRES_MAIN_LINES[count - 1]}"
-  col=$((${#last_line} + 1))
-  ((col > main_width)) && col=$main_width
-  printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
+	header_height=${#_PRES_HEADER_LINES[@]}
+	body_top=$((header_height + _PRES_HEADER_OFFSET))
+	footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
+	body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
+	body_height=$((body_bottom - body_top + 1))
+	main_height=$body_height
+	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+		diag_height=$_PRES_DIAG_HEIGHT
+		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+	fi
+	main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
+	count=${#_PRES_MAIN_LINES[@]}
+	((count > 0 && main_height > 0)) || return 0
+	start=$((count - main_height))
+	((start < 0)) && start=0
+	row=$((body_top + count - start - 1))
+	last_line="${_PRES_MAIN_LINES[count - 1]}"
+	col=$(("${#last_line}" + 1))
+	((col > main_width)) && col=$main_width
+	printf '\\033[%d;%dH\\033[?25h' "$row" "$col" > /dev/tty
 }
 # Append a completed interactive response to the prompt already in the main panel.
 # The caller supplies only display-safe text (password callers pass the mask).
