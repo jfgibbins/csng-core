@@ -33,7 +33,7 @@ parse_dev_mode() {
 		fi
 	done
 
-	if (("${#active[@]}" > 0)); then
+	if ((${#active[@]} > 0)); then
 		dev_mode_context
 	fi
 	return 0
@@ -120,7 +120,7 @@ parse_debug_mode() {
 		_CSNG_DEBUG_MODE_SECTIONS+=("$section")
 	done
 
-	if (("${#_CSNG_DEBUG_MODE_SECTIONS[@]}" > 0)); then
+	if ((${#_CSNG_DEBUG_MODE_SECTIONS[@]} > 0)); then
 		debug_mode_context
 	fi
 	return 0
