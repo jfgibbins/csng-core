@@ -1205,7 +1205,7 @@ start() {
 	# prefetched copy are used. Hardcoding the URL here meant tools.func and its
 	# five parts were six network requests between the header and the menu,
 	# every run, whatever else had already been fetched.
-	_csng_source_repo_file core lib/tools.func
+	_csng_source_repo_file core core/lib/tools.func || return $?
 
 	# Every branch after the first updates the system it is running on. Missing
 	# pveversion used to be taken as proof of being inside a container, but an
