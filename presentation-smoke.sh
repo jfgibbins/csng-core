@@ -7,7 +7,7 @@ set -u
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../core/lib/presentation.func
-source "$script_dir/../core/lib/presentation.func"
+source "$script_dir/core/lib/presentation.func"
 
 APP_BANNER=$'CSNG CORE\nPRESENTATION TEST'
 DESCRIPTION="Message routing smoke test"
@@ -32,9 +32,9 @@ msg_output() {
 	esac
 }
 
-msg_ok()    { msg_output OK "$*"; }
-msg_info()  { msg_output INFO "$*"; }
-msg_warn()  { msg_output WARN "$*"; }
+msg_ok() { msg_output OK "$*"; }
+msg_info() { msg_output INFO "$*"; }
+msg_warn() { msg_output WARN "$*"; }
 msg_error() { msg_output ERROR "$*"; }
 
 presentation_init "$APP_BANNER" "$DESCRIPTION" || {
