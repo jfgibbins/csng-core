@@ -59,7 +59,7 @@ _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	(( width > 0 )) || return 0
 	value="${value:0:width}"
-	printf '\033[%d;%dH\033[K%s' "$row" "$col" "$value" > /dev/tty
+	printf '\033[%d;%dH\033[%dX%s' "$row" "$col" "$width" "$value" > /dev/tty
 }
 
 _presentation_rule() {
