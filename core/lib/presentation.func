@@ -207,6 +207,7 @@ presentation_init() {
 	# Keep the streams distinct. Each reader writes only to its assigned panel.
 	exec 3>&1 4>&2
 	exec > >(_presentation_stream main > /dev/null 2>&1) 2> >(_presentation_stream diagnostics > /dev/null 2>&1)
+	trap 'presentation_close' EXIT
 }
 
 # Args: main|diagnostics, followed by the text to append.
