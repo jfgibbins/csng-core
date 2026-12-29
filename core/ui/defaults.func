@@ -858,7 +858,7 @@ EOF
 	# 4) Apply base settings and show summary
 	METHOD="mydefaults-global"
 	base_settings "$VERBOSE"
-	header_info
+	# header_info
 	echo -e "${DEFAULT}${BOLD}${BL}Using User Defaults (default.vars) on node $PVEHOST_NAME${CL}"
 	echo_default
 }
