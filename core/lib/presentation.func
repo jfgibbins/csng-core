@@ -145,9 +145,14 @@ _presentation_redraw() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_stream() {
-	local line
+	local panel="$1" line
 	while IFS= read -r line || [[ -n "$line" ]]; do
-		_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$line"
+		if [[ "$panel" == diagnostics ]]; then
+			_PRES_DIAG_ENABLED=true
+			_presentation_append _PRES_DIAG_LINES 5 "$line"
+		else
+			_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$line"
+		fi
 		_presentation_redraw
 	done
 }
@@ -171,16 +176,15 @@ presentation_init() {
 	_PRES_SIDE_VALUES=()
 	_PRES_PROGRESS=0
 	_PRES_PROGRESS_LABEL=""
-	_PRES_DIAG_ENABLED=false
+	_PRES_DIAG_ENABLED=true
 
 	_presentation_layout
 	[[ "$_PRES_ACTIVE" == true ]] || return 1
 	_presentation_redraw
 
-	# Preserve the original descriptors. Merge stderr into stdout so one reader
-	# owns the main-panel buffer and redraws it without competing stream readers.
+	# Keep the streams distinct. Each reader writes only to its assigned panel.
 	exec 3>&1 4>&2
-	exec > >(_presentation_stream) 2>&1
+	exec > >(_presentation_stream main) 2> >(_presentation_stream diagnostics)
 }
 
 # Args: main|diagnostics, followed by the text to append.
