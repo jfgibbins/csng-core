@@ -301,7 +301,33 @@ msg_password() {
 	while IFS= read -r -s -n 1 char < /dev/tty; do
 		[[ -z "$char" ]] && break
 		case "$char" in
-			
+			$'\n'|$'\r') break ;;
+			$'\177'|$'\b')
+				if [[ -n "$value" ]]; then
+					value="${value%?}"
+					printf '\b \b' > /dev/tty
+				fi
+				;;
+			*)
+				value+="$char"
+				printf '*' > /dev/tty
+				;;
+		esac
+	done
+	printf '\n' > /dev/tty
+	printf -v "$variable" '%s' "$value"
+	_msg_input_complete "${value//?/*}"
+}
+
+# Pause until a single key is pressed.
+# Args: optional prompt (defaults to the standard continuation message).
+msg_pause() {
+	local prompt="${1:-Press any key to continue...}" key
+	_msg_input_prompt "$prompt"
+	IFS= read -r -s -n 1 key < /dev/tty || return $?
+	printf '\n' > /dev/tty
+	_msg_input_refresh
+}
 
 msg_info() {
 	_cs_reattach_output
