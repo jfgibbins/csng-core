@@ -58,3 +58,5 @@ description
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
+
+read -r -p "Press Enter to continue..." _
