@@ -36,17 +36,6 @@ _CSNG_LOADED_MODULES+=(core/dev/debug-trap.func)
 _csng_source_repo_file core core/api/api.func || return $?
 _CSNG_LOADED_MODULES+=(core/api/api.func)
 
-# temp from core.func
-load_functions() {
-	[[ -n "${__FUNCTIONS_LOADED:-}" ]] && return
-	__FUNCTIONS_LOADED=1
-	default_vars
-	set_std_mode
-}
-
-# temp from somewhere
-catch_errors() { :; }
-
 # ==============================================================================
 # 2. Build UI functions
 # ==============================================================================
