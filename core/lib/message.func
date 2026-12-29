@@ -396,6 +396,11 @@ msg_debug() {
 	_msg_block_resume
 }
 
+
+# Compatibility wrapper for the former developer message function.
+# Route legacy calls through the "dev" debug section.
+msg_dev() { msg_debug dev "$@"; }
+
 msg_custom() {
 	_cs_reattach_output
 
