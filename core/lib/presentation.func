@@ -152,10 +152,10 @@ _presentation_scroll_panel() {
 		"$top" "$((top + height - 1))" "$left" "$((left + width - 1))" \
 		"$((top + height - 1))" "$left" > /dev/tty
 	for ((i = 0; i < amount; i++)); do printf '\n' > /dev/tty; done
-	first=$(($\{#lines[@]} - amount))
+	first=$((${#lines[@]} - amount))
 	for ((i = 0; i < amount; i++)); do
 		row=$((top + height - amount + i))
-		_presentation_put "$row" "$left" "$width" "$\{lines[first + i]}"
+		_presentation_put "$row" "$left" "$width" "${lines[first + i]}"
 	done
 	printf '\033[r\033[1;%ds\033[?69l' "$_PRES_COLS" > /dev/tty
 }
@@ -233,7 +233,7 @@ _presentation_render_stream_panel() {
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
 	fi
-	local header_height=$\{#_PRES_HEADER_LINES[@]}
+	local header_height=${#_PRES_HEADER_LINES[@]}
 	local body_top=$((header_height + _PRES_HEADER_OFFSET))
 	local footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
 	local body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
@@ -251,10 +251,10 @@ _presentation_render_stream_panel() {
 	if [[ "$panel" == diagnostics ]]; then
 		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
 		top="$diag_top"; height="$diag_height"; width="$_PRES_COLS"
-		count="$\{#_PRES_DIAG_LINES[@]}"
+		count="${#_PRES_DIAG_LINES[@]}"
 	else
 		top="$body_top"; height="$main_height"; width="$main_width"
-		count="$\{#_PRES_MAIN_LINES[@]}"
+		count="${#_PRES_MAIN_LINES[@]}"
 	fi
 	((height > 0 && width > 0)) || return 0
 
@@ -262,9 +262,9 @@ _presentation_render_stream_panel() {
 		local i
 		for ((i = previous_count; i < count; i++)); do
 			if [[ "$panel" == diagnostics ]]; then
-				_presentation_put "$((top + i))" 1 "$width" "$\{_PRES_DIAG_LINES[i]}"
+				_presentation_put "$((top + i))" 1 "$width" "${_PRES_DIAG_LINES[i]}"
 			else
-				_presentation_put "$((top + i))" 1 "$width" "$\{_PRES_MAIN_LINES[i]}"
+				_presentation_put "$((top + i))" 1 "$width" "${_PRES_MAIN_LINES[i]}"
 			fi
 		done
 	elif ((appended_lines > 0 && appended_lines < height)); then
