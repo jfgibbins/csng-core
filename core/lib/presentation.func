@@ -243,6 +243,8 @@ _presentation_redraw() {
 _presentation_render_stream_panel() {
 	local panel="$1" line
 	local rows="$_PRES_ROWS"
+	# Keep asynchronous stream redraws from overwriting an interactive prompt.
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
 	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
@@ -506,6 +508,8 @@ presentation_prompt() {
   local count start row col main_width diag_height=0 last_line
 
   [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
+  # The prompt must remain visible while input is read directly from the TTY.
+  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
   if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
     _presentation_status_write "$prompt"
   else
@@ -547,6 +551,13 @@ presentation_prompt_append() {
 	while IFS= read -r last || [[ -n "$last" ]]; do
 		_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$last"
 	done < "$_PRES_MAIN_TRANSCRIPT"
+	rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
+	_presentation_redraw
+}
+
+# Release prompt rendering when an interactive read is interrupted.
+presentation_prompt_cancel() {
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" ]] && rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
 	_presentation_redraw
 }
 
