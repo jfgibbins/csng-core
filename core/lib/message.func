@@ -492,7 +492,11 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	_msg_print "$CM" "$msg" "$GN"
+	if [[ "\${_PRES_ACTIVE:-false}" == true && "\${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		presentation_status_complete "\${CM}\${GN}\${msg}\${CL}"
+	else
+		_msg_print "$CM" "$msg" "$GN"
+	fi
 	log_msg "[OK] $msg"
 
 	local sanitized_key
