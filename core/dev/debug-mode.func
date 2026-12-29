@@ -16,8 +16,11 @@ _csng_print_mode_context() {
 
 	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 		engine="local checkout (${CSNG_CORE_ROOT})"
-	elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" || -n "${_CSNG_PREFETCH_ROOTS[core]:-}" ]]; then
-		engine="prefetched (${_CSNG_PREFETCH_ROOT:-${_CSNG_PREFETCH_ROOTS[core]}})"
+	elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" ]]; then
+		engine="prefetched (${_CSNG_PREFETCH_ROOT})"
+	elif [[ "$(declare -p _CSNG_PREFETCH_ROOTS 2>/dev/null || true)" == "declare -A"* ]] &&
+		[[ -n "${_CSNG_PREFETCH_ROOTS[core]:-}" ]]; then
+		engine="prefetched (${_CSNG_PREFETCH_ROOTS[core]})"
 	else
 		engine="network (${CSNG_CORE_URL:-unset})"
 	fi
