@@ -162,7 +162,8 @@ declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists
 printf '\nPresentation helpers\n'
 custom_output="$(msg_custom "◆" '\e[36m' "custom message output" 2>&1)"
 printf '%s\n' "$custom_output"
-[[ "$custom_output" == *
+grep -Fq $'\033[36m' <<< "$custom_output" || fail "msg_custom did not interpret the cyan ANSI escape"
+! grep -Fq '\e[36m' <<< "$custom_output" || fail "msg_custom printed the ANSI escape literally"
 msg_url "🌐" "Service URL" "https://example.com"
 msg_separator "End of message examples"
 assert_log "custom message output"
