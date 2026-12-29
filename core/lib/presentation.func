@@ -60,7 +60,7 @@ _presentation_append() {
 }
 
 _presentation_append_wrapped() {
-	local array_name="$1" max_lines="$2" width="$3" message="$4" indent="\${5:-4}" line
+	local array_name="$1" max_lines="$2" width="$3" message="$4" indent="${5:-4}" line
 	local -n lines="$array_name"
 	local -a wrapped=()
 	(( width > 0 )) || return 0
@@ -85,10 +85,10 @@ _presentation_append_wrapped() {
 			first = 0
 		}
 	}')
-	lines+=("\${wrapped[@]}")
-	while ((\${#lines[@]} > max_lines)); do
+	lines+=("${wrapped[@]}")
+	while ((${#lines[@]} > max_lines)); do
 		unset 'lines[0]'
-		lines=("\${lines[@]}")
+		lines=("${lines[@]}")
 	done
 }
 
