@@ -243,7 +243,7 @@ msg_emerg() {
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	local prefix="${_CSNG_TIMING_PREFIX:-}"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_EMERG:-☠️ }" "$EMG" "[FATAL] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${ICON_EMERG:-☠️ }" "$EMG" "[FATAL] $msg" "${CL:-}"
 	log_msg "[EMERG] [FATAL] $msg"
 	exit "$rc"
 }
@@ -256,7 +256,7 @@ msg_alert() {
 	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $msg" "${CL:-}"
 	log_msg "[ALERT] [ALERT] $msg"
 }
 
@@ -268,7 +268,7 @@ msg_crit() {
 	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_CRIT:-❗}" "$CRT" "[CRITICAL] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${ICON_CRIT:-❗}" "$CRT" "[CRITICAL] $msg" "${CL:-}"
 	log_msg "[CRITICAL] [CRIT] $msg"
 }
 
@@ -280,7 +280,7 @@ msg_error() {
 	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${CROSS:-✖️ }" "$RD" "[$level] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${CROSS:-✖️ }" "$RD" "[$level] $msg" "${CL:-}"
 	log_msg "[$level] $msg"
 }
 
@@ -291,7 +291,7 @@ msg_warn() {
 	_MSG_BLOCKS=()
 	[[ -z "${msg}" ]] && return 0
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$YWB" "[WARN] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$YWB" "[WARN] $msg" "${CL:-}"
 	log_msg "[WARN] $msg"
 }
 
@@ -302,7 +302,7 @@ msg_notice() {
 	_MSG_BLOCKS=()
 	[[ -z "${msg}" ]] && return 0
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$NTC" "[NOTICE] $msg" "${CL:-}"
+	printf '%b%s%b%s%b\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$NTC" "[NOTICE] $msg" "${CL:-}"
 	log_msg "[NOTICE] $msg"
 }
 
