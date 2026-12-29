@@ -525,7 +525,7 @@ presentation_prompt() {
   : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
   if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
     local status_temp="${_PRES_MAIN_TRANSCRIPT}.status"
-    { sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$prompt"; } > "$status_temp" || return 1
+    { sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$prompt"; } > "$status_temp" || return 1
     mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
     _PRES_STATUS_ACTIVE=false
   else
