@@ -22,32 +22,96 @@ printf '\nMessage function tests\n'
 printf '%s\n' '======================'
 
 # Interactive input helpers use the controlling terminal and remain separate
-# from message output streams. Feed one response to each helper through a PTY.
-if command -v script > /dev/null 2>&1; then
+# from message output streams. Synchronize each keystroke with the child prompt
+# so queued input cannot reach the PTY before password echo is disabled.
+if command -v python3 > /dev/null 2>&1; then
 	cat > "$tmp/input-test.sh" <<-'EOF'
 	#!/usr/bin/env bash
 	source "$CORE_ROOT/lib/message.func"
 	msg_input "Input: " input_value
-	printf '\ninput=%s\n' "$input_value"
+	printf '\\ninput=%s\\n' "$input_value"
 	msg_password "Password: " password_value
-	printf '\npassword=%s\n' "$password_value"
+	printf '\\npassword=%s\\n' "$password_value"
 	msg_pause
-	printf 'pause=done\n'
+	printf 'pause=done\\n'
 	EOF
-	{ printf 'visible response\n'; sleep 0.2; printf 'secret response\n'; sleep 0.2; printf 'x'; } |
-		CORE_ROOT="$CORE_ROOT" script --echo=never -qec "bash '$tmp/input-test.sh'" /dev/null > "$tmp/input.pty" 2>&1 ||
-		fail "interactive input smoke test failed"
+	cat > "$tmp/pty-test.py" <<-'PYEOF'
+	import os
+	import pty
+	import select
+	import sys
+	import time
+
+	pid, fd = pty.fork()
+	if pid == 0:
+	    os.environ["CORE_ROOT"] = sys.argv[1]
+	    os.execl("/bin/bash", "bash", sys.argv[2])
+
+	output = bytearray()
+	def until(marker):
+	    deadline = time.monotonic() + 10
+	    while marker not in output:
+	        if time.monotonic() >= deadline:
+	            raise RuntimeError("timed out waiting for " + repr(marker))
+	        ready, _, _ = select.select([fd], [], [], 0.1)
+	        if ready:
+	            try:
+	                chunk = os.read(fd, 4096)
+	            except OSError:
+	                break
+	            if not chunk:
+	                break
+	            output.extend(chunk)
+	    if marker not in output:
+	        raise RuntimeError("child exited before " + repr(marker))
+
+	try:
+	    until(b"Input: ")
+	    os.write(fd, b"visible response\\n")
+	    until(b"Password: ")
+	    os.write(fd, b"secret response\\n")
+	    until(b"Press any key to continue...")
+	    os.write(fd, b"x")
+	    while True:
+	        ready, _, _ = select.select([fd], [], [], 0.1)
+	        if not ready:
+	            done, _ = os.waitpid(pid, os.WNOHANG)
+	            if done:
+	                break
+	            continue
+	        try:
+	            chunk = os.read(fd, 4096)
+	        except OSError:
+	            break
+	        if not chunk:
+	            break
+	        output.extend(chunk)
+	    _, status = os.waitpid(pid, 0)
+	    if status != 0:
+	        raise RuntimeError("interactive child exited unsuccessfully")
+	except Exception:
+	    try:
+	        os.kill(pid, 9)
+	    except ProcessLookupError:
+	        pass
+	    os.waitpid(pid, 0)
+	    sys.stderr.buffer.write(output)
+	    raise
+
+	sys.stdout.buffer.write(output)
+	PYEOF
+	python3 "$tmp/pty-test.py" "$CORE_ROOT" "$tmp/input-test.sh" > "$tmp/input.pty" 2>&1 ||
+		{ cat -v "$tmp/input.pty" >&2; fail "interactive input smoke test failed"; }
 	grep -Fq -- "Input: " "$tmp/input.pty" || fail "msg_input did not display its prompt"
 	grep -Fq -- "input=visible response" "$tmp/input.pty" || { cat -v "$tmp/input.pty" >&2; fail "msg_input did not return the entered value"; }
 	grep -Fq -- "Password: ***************" "$tmp/input.pty" || fail "msg_password did not mask the entered password"
-	! grep -Fq -- $'\r\nsecret response\r\n' "$tmp/input.pty" || fail "msg_password allowed the terminal to echo the password"
+	! grep -Fq -- "secret response" "$tmp/input.pty" || fail "msg_password allowed the terminal to echo the password"
 	grep -Fq -- "password=secret response" "$tmp/input.pty" || fail "msg_password did not return the password value"
 	grep -Fq -- "Press any key to continue..." "$tmp/input.pty" || fail "msg_pause did not use its default prompt"
 	grep -Fq -- "pause=done" "$tmp/input.pty" || fail "msg_pause did not return after a keypress"
 else
-	printf 'SKIP interactive input PTY checks (script command unavailable)\n'
+	printf 'SKIP interactive input PTY checks (python3 unavailable)\\n'
 fi
-
 # Existing CS colors remain unchanged; additional syslog tiers have dedicated colors.
 [[ "$YW" == $'\033[33m' ]] || fail "CS yellow changed"
 [[ "$YWB" == $'\033[93m' ]] || fail "CS bright yellow changed"
