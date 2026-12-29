@@ -229,6 +229,11 @@ _presentation_redraw() {
 	fi
 
 	_presentation_rule "$((footer_top - _PRES_RULE_OFFSET))" 1 "$cols" "═"
+	# In the main-only layout, the footer rule also closes the vertical
+	# divider between the main and side panels.
+	if [[ "$_PRES_DIAG_ENABLED" != true ]]; then
+		_presentation_put "$((footer_top - _PRES_RULE_OFFSET))" "$((main_width + _PRES_BORDER_WIDTH))" 1 "╩"
+	fi
 	local bar_width=$((cols - _PRES_PROGRESS_LABEL_WIDTH))
 	local filled=$((bar_width * _PRES_PROGRESS / _PRES_PROGRESS_MAX))
 	local bar=""
@@ -522,6 +527,16 @@ presentation_prompt() {
     presentation_write main "$prompt"
   fi
   : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
+
+  # Stream readers have private arrays. Reload the shared transcript so
+  # cursor placement uses every line written before this prompt.
+  _PRES_MAIN_LINES=()
+  if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
+    local transcript_line
+    while IFS= read -r transcript_line || [[ -n "$transcript_line" ]]; do
+      _presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$transcript_line"
+    done < "$_PRES_MAIN_TRANSCRIPT"
+  fi
 
   header_height=${#_PRES_HEADER_LINES[@]}
   body_top=$((header_height + _PRES_HEADER_OFFSET))
