@@ -24,7 +24,7 @@ printf '%s\n' '======================'
 # Interactive input helpers use the controlling terminal and remain separate
 # from message output streams. Feed one response to each helper through a PTY.
 if command -v script > /dev/null 2>&1; then
-	cat > "$tmp/input-test.sh" <<'EOF'
+	cat > "$tmp/input-test.sh" <<-'EOF'
 	#!/usr/bin/env bash
 	source "$CORE_ROOT/lib/message.func"
 	msg_input "Input: " input_value
