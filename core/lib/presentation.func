@@ -59,6 +59,39 @@ _presentation_append() {
 	done
 }
 
+_presentation_append_wrapped() {
+	local array_name="$1" max_lines="$2" width="$3" message="$4" indent="\${5:-4}" line
+	local -n lines="$array_name"
+	local -a wrapped=()
+	(( width > 0 )) || return 0
+	mapfile -t wrapped < <(printf '%s\n' "$message" | awk -v width="$width" -v indent="$indent" '
+	{
+		line=$0
+		first=1
+		if (line == "") { print ""; next }
+		while (length(line) > 0) {
+			prefix = first ? "" : sprintf("%*s", indent, "")
+			available = width - (first ? 0 : indent)
+			if (length(line) <= available) {
+				print prefix line
+				break
+			}
+			cut = available
+			while (cut > 0 && substr(line, cut, 1) != " ") cut--
+			if (cut == 0) cut = available
+			print prefix substr(line, 1, cut)
+			line = substr(line, cut + 1)
+			sub(/^[ \t]+/, "", line)
+			first = 0
+		}
+	}')
+	lines+=("\${wrapped[@]}")
+	while ((\${#lines[@]} > max_lines)); do
+		unset 'lines[0]'
+		lines=("\${lines[@]}")
+	done
+}
+
 _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	((width > 0)) || return 0
@@ -132,8 +165,7 @@ _presentation_redraw() {
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		_presentation_rule "$((diag_top - 1))" 1 "$cols" "═"
 		_presentation_put "$((diag_top - 1))" "$((main_width + 1))" 1 "╩"
-		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
-		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
+		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" 9 1 "$cols"
 	fi
 
 	_presentation_rule "$((footer_top - 1))" 1 "$cols" "═"
@@ -159,15 +191,14 @@ _presentation_render_stream_panel() {
 	local footer_top=$((rows - 1))
 	local body_bottom=$((footer_top - 2))
 	local body_height=$((body_bottom - body_top + 1))
-	local side_width=$((cols * 32 / 100))
+	local side_width=$((cols * 35 / 100))
 	local main_width=$((cols - side_width - 1))
 	local side_left=$((main_width + 2))
 	local diag_height=9
 	local main_height=$((body_height - diag_height - 1))
 	local diag_top=$((body_top + main_height + 1))
 	if [[ "$panel" == diagnostics ]]; then
-		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
-		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
+		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" 9 1 "$cols"
 	else
 		_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
 	fi
@@ -184,9 +215,9 @@ _presentation_stream() {
 		fi
 		if [[ "$panel" == diagnostics ]]; then
 			_PRES_DIAG_ENABLED=true
-			_presentation_append _PRES_DIAG_LINES 8 "$line"
+			_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$line"
 		else
-			_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 20))" "$line"
+			_presentation_append_wrapped _PRES_MAIN_LINES "$((_PRES_ROWS - 20))" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$line"
 		fi
 		_presentation_render_stream_panel "$panel"
 	done
@@ -245,7 +276,7 @@ presentation_write() {
 	case "$panel" in
 		main)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
-				_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$message"
+				_presentation_append_wrapped _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$message"
 				_presentation_redraw
 			else
 				printf '%s\n' "$message"
@@ -253,7 +284,7 @@ presentation_write() {
 			;;
 		diagnostics)
 			if [[ "$_PRES_ACTIVE" == true && "$_PRES_DIAG_ENABLED" == true ]]; then
-				_presentation_append _PRES_DIAG_LINES 5 "$message"
+				_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$message"
 				_presentation_redraw
 			elif [[ "$_PRES_ACTIVE" != true ]]; then
 				printf '%s\n' "$message" >&2
@@ -273,7 +304,7 @@ presentation_side() {
 	_PRES_SIDE_VALUES["$key"]="$value"
 	_PRES_SIDE_LINES=()
 	for field in "${!_PRES_SIDE_VALUES[@]}"; do
-		_PRES_SIDE_LINES+=("$field: ${_PRES_SIDE_VALUES[$field]}")
+		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$(( _PRES_COLS * 35 / 100 ))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$(("${#field}" + 2))"
 	done
 	_presentation_redraw
 }
@@ -317,6 +348,7 @@ presentation_refresh() {
 
 # Restore cursor visibility and leave the terminal at the bottom of the layout.
 presentation_close() {
+	local line
 	if [[ "$_PRES_ACTIVE" == true ]]; then
 		# Restore the original streams first so both readers receive EOF.
 		exec 1>&3 2>&4
@@ -327,11 +359,17 @@ presentation_close() {
 		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2> /dev/null || true
 
 		# Keep stdout in the main panel and stderr in diagnostics.
+		_PRES_MAIN_LINES=()
+		_PRES_DIAG_LINES=()
 		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-			mapfile -t _PRES_MAIN_LINES < <(tail -n "$((_PRES_ROWS - 24))" "$_PRES_MAIN_TRANSCRIPT")
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_MAIN_LINES "$((_PRES_ROWS - 20))" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$line"
+			done < "$_PRES_MAIN_TRANSCRIPT"
 		fi
 		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
-			mapfile -t _PRES_DIAG_LINES < <(tail -n 8 "$_PRES_DIAG_TRANSCRIPT")
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$line"
+			done < "$_PRES_DIAG_TRANSCRIPT"
 		fi
 		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
 		_PRES_MAIN_TRANSCRIPT=""
