@@ -205,7 +205,7 @@ _presentation_redraw() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_render_stream_panel() {
-	local panel="$1"
+	local panel="$1" previous_count="$2"
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
 	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
 		_PRES_HEADER_LINES=()
@@ -219,6 +219,7 @@ _presentation_render_stream_panel() {
 	local diag_height=0 main_height="$body_height" diag_top=0
 	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
+	local top height width count i row
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		diag_height=$_PRES_DIAG_HEIGHT
@@ -228,32 +229,60 @@ _presentation_render_stream_panel() {
 
 	if [[ "$panel" == diagnostics ]]; then
 		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
-		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" "$diag_height" 1 "$cols"
+		top="$diag_top"
+		height="$diag_height"
+		width="$cols"
+		count="${#_PRES_DIAG_LINES[@]}"
 	else
-		_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
+		top="$body_top"
+		height="$main_height"
+		width="$main_width"
+		count="${#_PRES_MAIN_LINES[@]}"
+	fi
+	((height > 0 && width > 0)) || return 0
+
+	# Before the panel fills, write only the newly appended rows. Once it is
+	# full, older rows shift out and the panel contents must be repositioned.
+	if ((count <= height && previous_count < count)); then
+		for ((i = previous_count; i < count; i++)); do
+			row=$((top + i))
+			if [[ "$panel" == diagnostics ]]; then
+				_presentation_put "$row" 1 "$width" "${_PRES_DIAG_LINES[i]}"
+			else
+				_presentation_put "$row" 1 "$width" "${_PRES_MAIN_LINES[i]}"
+			fi
+		done
+	else
+		if [[ "$panel" == diagnostics ]]; then
+			_presentation_render_panel _PRES_DIAG_LINES "$top" "$height" 1 "$width"
+		else
+			_presentation_render_panel _PRES_MAIN_LINES "$top" "$height" 1 "$width"
+		fi
 	fi
 }
 
 _presentation_stream() {
-	local panel="$1" line diag_was_enabled
+	local panel="$1" line diag_was_enabled previous_count
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		# Preserve each stream separately for the completed presentation.
 		if [[ "$panel" == diagnostics ]]; then
-			printf '%s\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
+			printf '%s\\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
+			previous_count="${#_PRES_DIAG_LINES[@]}"
 			diag_was_enabled="$_PRES_DIAG_ENABLED"
 			_PRES_DIAG_ENABLED=true
 			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 		else
-			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
-			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH)) "$line"
+			printf '%s\\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+			previous_count="${#_PRES_MAIN_LINES[@]}"
+			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 		fi
 
-		# Opening diagnostics changes the layout, so redraw once on that
-		# transition. Normal stream traffic updates only its own panel.
+		# The first diagnostic opens the lower panel and changes the layout.
+		# All later stream updates touch only the rows affected in that panel.
 		if [[ "$panel" == diagnostics && "$diag_was_enabled" != true ]]; then
 			_presentation_redraw
 		else
-			_presentation_render_stream_panel "$panel"
+			_presentation_render_stream_panel "$panel" "$previous_count"
 		fi
 	done
 }
