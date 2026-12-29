@@ -422,6 +422,53 @@ presentation_write() {
 	esac
 }
 
+# Replace the current status line in the main transcript and redraw the panel.
+_presentation_status_write() {
+	local value="$1" temp="${_PRES_MAIN_TRANSCRIPT}.status"
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 1
+	{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$value"; } > "$temp" || return 1
+	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT"
+	_presentation_redraw
+}
+
+_presentation_status_spin() {
+	local timing_prefix="$1" info_color="$2" message="$3" reset="$4"
+	local -a frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+	local i=0 frame line
+	while true; do
+		frame="${frames[i++ % ${#frames[@]}]}"
+		printf -v line '%b%s%b%s%b' "$timing_prefix" "${TAB}${frame}${TAB}" "$info_color" "$message" "$reset"
+		_presentation_status_write "$line"
+		sleep 0.1
+	done
+}
+
+# Start an animated status in the current main-panel transcript row.
+presentation_status_start() {
+	local timing_prefix="$1" info_color="$2" message="$3" reset="$4"
+	presentation_status_stop
+	_PRES_STATUS_ACTIVE=true
+	_presentation_status_spin "$timing_prefix" "$info_color" "$message" "$reset" &
+	_PRES_STATUS_PID=$!
+}
+
+# Stop the animation and replace its row with the completed message.
+presentation_status_complete() {
+	local timing_prefix="$1" icon="$2" message="$3" color_code="$4" reset="$5" line
+	presentation_status_stop
+	printf -v line '%b%s%b%s%b' "$timing_prefix" "$icon" "$color_code" "$message" "$reset"
+	_presentation_status_write "$line"
+	_PRES_STATUS_ACTIVE=false
+}
+
+presentation_status_stop() {
+	if [[ "${_PRES_STATUS_PID:-}" =~ ^[0-9]+$ ]]; then
+		kill "$_PRES_STATUS_PID" 2>/dev/null || true
+		wait "$_PRES_STATUS_PID" 2>/dev/null || true
+	fi
+	_PRES_STATUS_PID=""
+}
+
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
 presentation_prompt() {
   local prompt="$*" rows="$_PRES_ROWS" cols="$_PRES_COLS"
