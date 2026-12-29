@@ -266,13 +266,13 @@ _presentation_stream() {
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		# Preserve each stream separately for the completed presentation.
 		if [[ "$panel" == diagnostics ]]; then
-			printf '%s\\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
+			printf '%s\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
 			previous_count="${#_PRES_DIAG_LINES[@]}"
 			diag_was_enabled="$_PRES_DIAG_ENABLED"
 			_PRES_DIAG_ENABLED=true
 			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 		else
-			printf '%s\\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
 			previous_count="${#_PRES_MAIN_LINES[@]}"
 			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 		fi
