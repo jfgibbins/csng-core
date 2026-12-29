@@ -66,11 +66,12 @@ csng_debug_enabled network || fail "debug_mode=all did not enable every section"
 msg_debug network "all-sections diagnostic"
 assert_log "[DEBUG][network] all-sections diagnostic"
 
-# Timing is rendered with the informational message.
+# msg_info is a progress presentation and writes to stderr; severity messages
+# are tested separately below for their stdout routing.
 _CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +9 ms ${CL}"
 msg_info "timed informational step" > "$tmp/info.stdout" 2> "$tmp/info.stderr"
-info_timing_output="$(<"$tmp/info.stdout")"
-[[ ! -s "$tmp/info.stderr" ]] || fail "msg_info wrote message output to stderr instead of stdout"
+info_timing_output="$(<"$tmp/info.stderr")"
+[[ ! -s "$tmp/info.stdout" ]] || fail "msg_info wrote progress output to stdout instead of stderr"
 [[ "$info_timing_output" == *"[DEV] +9 ms"* ]] || fail "development timing prefix was not rendered with msg_info"
 [[ "$info_timing_output" == *"⏳"* ]] || fail "msg_info hourglass was missing after timing prefix"
 [[ "$info_timing_output" == *"timed informational step"* ]] || fail "msg_info text was missing after timing prefix"
