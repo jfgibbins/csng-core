@@ -10,7 +10,7 @@ _CSNG_PRESENTATION_LOADED=1
 # Standalone presentation API. This module does not redirect or replace the
 # existing message functions; callers opt in by using presentation_* functions.
 
-declare -ga _PRES_APP_LINES=()
+declare -ga _PRES_HEADER_LINES=()
 declare -ga _PRES_MAIN_LINES=()
 declare -ga _PRES_DIAG_LINES=()
 declare -ga _PRES_SIDE_LINES=()
@@ -20,8 +20,6 @@ _PRES_ACTIVE=false
 _PRES_DIAG_ENABLED=false
 _PRES_PROGRESS=0
 _PRES_PROGRESS_LABEL=""
-_PRES_APP_NAME=""
-_PRES_DESCRIPTION=""
 _PRES_MIN_WIDTH=100
 _PRES_MAIN_TRANSCRIPT=""
 _PRES_DIAG_TRANSCRIPT=""
@@ -131,11 +129,7 @@ _presentation_redraw() {
 	local side_width=$((cols * 35 / 100))
 	local main_width=$((cols - side_width - 1))
 	local side_left=$((main_width + 2))
-	local description_length=${#_PRES_DESCRIPTION}
-	local description_col=$((cols - description_length + 1))
-	((description_col < side_left)) && description_col=$side_left
-	local description_width=$((cols - description_col + 1))
-	local header_height=${#_PRES_APP_LINES[@]} footer_height=2 diag_height=0
+	local header_height=${#_PRES_HEADER_LINES[@]} footer_height=2 diag_height=0
 	local body_top=$((header_height + 2))
 	local footer_top=$((rows - footer_height + 1))
 	local body_bottom=$((footer_top - 2))
@@ -149,11 +143,10 @@ _presentation_redraw() {
 	fi
 	((main_height >= 4)) || return 0
 
-	local banner_row
-	for ((banner_row = 0; banner_row < header_height; banner_row++)); do
-		_presentation_put "$((banner_row + 1))" 1 "$main_width" "${_PRES_APP_LINES[banner_row]:-}"
+	local header_row
+	for ((header_row = 0; header_row < header_height; header_row++)); do
+		_presentation_put "$((header_row + 1))" 1 "$cols" "${_PRES_HEADER_LINES[header_row]:-}"
 	done
-	_presentation_put 2 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
 	_presentation_rule "$((header_height + 1))" 1 "$cols" "═"
 	_presentation_put "$((header_height + 1))" "$((main_width + 1))" 1 "╦"
 
@@ -187,7 +180,7 @@ _presentation_redraw() {
 _presentation_render_stream_panel() {
 	local panel="$1"
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
-	local header_height=${#_PRES_APP_LINES[@]}
+	local header_height=${#_PRES_HEADER_LINES[@]}
 	local body_top=$((header_height + 2))
 	local footer_top=$((rows - 1))
 	local body_bottom=$((footer_top - 2))
@@ -224,17 +217,12 @@ _presentation_stream() {
 	done
 }
 
-# Args: optional application name, optional description, minimum split-layout width (default 100).
+# Args: optional minimum split-layout width (default 100).
+# Header content is supplied separately through presentation_write header.
 # Returns 0 when split layout is active; returns 1 for sequential fallback.
 presentation_init() {
-	_PRES_APP_NAME="${1:-${APP_BANNER:-${APP:-${NSAPP:-}}}}"
-	_PRES_DESCRIPTION="${2:-${var_description:-}}"
-	_PRES_APP_LINES=()
-	if command -v figlet > /dev/null 2>&1; then
-		mapfile -t _PRES_APP_LINES < <(figlet "$_PRES_APP_NAME")
-	fi
-	((${#_PRES_APP_LINES[@]} > 0)) || mapfile -t _PRES_APP_LINES < <(printf '%s\n' "$_PRES_APP_NAME")
-	_PRES_MIN_WIDTH="${3:-100}"
+	_PRES_HEADER_LINES=()
+	_PRES_MIN_WIDTH="${1:-100}"
 	[[ "$_PRES_MIN_WIDTH" =~ ^[0-9]+$ ]] || _PRES_MIN_WIDTH=100
 
 	_PRES_MAIN_LINES=()
