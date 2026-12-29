@@ -80,16 +80,16 @@ dev_mode_context() {
 	_csng_print_mode_context dev "${dev_mode:-}"
 	{
 		printf '\nUpstream CS dev_mode compatibility\n'
-		printf '  %-14s %s\n' "net" "Implemented — fetch diagnostics"
-		printf '  %-14s %s\n' "timing" "Implemented — elapsed-time instrumentation"
-		printf '  %-14s %s\n' "trace" "Implemented — Bash xtrace"
-		printf '  %-14s %s\n' "pause" "Implemented — pause after message steps"
-		printf '  %-14s %s\n' "keep" "Not currently implemented"
-		printf '  %-14s %s\n' "breakpoint" "Not currently implemented"
-		printf '  %-14s %s\n' "motd" "Not currently implemented"
-		printf '  %-14s %s\n' "logs" "Replaced by standard per-run logging (log_msg / _CS_RUN_LOG); not persistent /var/log logging"
-		printf '  %-14s %s\n' "verbose" "Replaced by var_verbose / VERBOSE"
-		printf '  %-14s %s\n' "ask/menu" "Not currently implemented"
+		printf '  %-14s %s\n' "net" "Logs remote fetches with transfer time and URL; curl also reports HTTP status"
+		printf '  %-14s %s\n' "timing" "Upstream times each message step and lists the slowest; CSNG-core has no per-step timing summary"
+		printf '  %-14s %s\n' "trace" "Enables Bash xtrace so executed commands and expanded arguments are printed"
+		printf '  %-14s %s\n' "pause" "Waits for Enter inside msg_info before continuing; pauses informational steps, not every command"
+		printf '  %-14s %s\n' "keep" "Upstream preserves a failed container for inspection; CSNG-core has no failure-preservation mode"
+		printf '  %-14s %s\n' "breakpoint" "Upstream opens an interactive shell on error; CSNG-core has no error breakpoint shell"
+		printf '  %-14s %s\n' "motd" "Upstream configures SSH and MOTD early for inspection of a preserved container; not implemented here"
+		printf '  %-14s %s\n' "logs" "Upstream persists logs under /var/log/community-scripts; CSNG-core writes its run log to /tmp by default and does not implement this mode"
+		printf '  %-14s %s\n' "verbose" "Upstream menu offers this separately via var_verbose; CSNG-core uses var_verbose/VERBOSE for verbose message output"
+		printf '  %-14s %s\n' "ask/menu" "Upstream opens a whiptail developer-mode picker; CSNG-core has no developer-mode picker"
 	} >&2
 }
 
