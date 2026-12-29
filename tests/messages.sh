@@ -36,7 +36,40 @@ printf 'pause=done\n'
 EOF
 bash "$tmp/input-test.sh"
 # CS color names retain their original values.
-[[ "$YW" == 
+[[ "$YW" == $'\033[33m' ]] || fail "CS yellow changed"
+[[ "$YWB" == $'\033[93m' ]] || fail "CS bright yellow changed"
+[[ "$BL" == $'\033[36m' ]] || fail "CS cyan changed"
+[[ "$RD" == $'\033[01;31m' ]] || fail "CS bold red changed"
+[[ "$ORG" == $'\033[38;5;208m' ]] || fail "CS orange changed"
+[[ "$BGN" == $'\033[4;92m' ]] || fail "CS underlined bright green changed"
+[[ "$GN" == $'\033[1;92m' ]] || fail "CS bold bright green changed"
+[[ "$DGN" == $'\033[32m' ]] || fail "CS dark green changed"
+[[ "$CL" == $'\033[m' ]] || fail "CS color reset changed"
+
+# Every additional color has a color name, and each syslog level maps to it.
+[[ "$MAG" == $'\033[1;35m' ]] || fail "MAG is not bold bright magenta"
+[[ "$RDB" == $'\033[1;31m' ]] || fail "RDB is not bold bright red"
+[[ "$EMG" == "$MAG" ]] || fail "EMERG does not use MAG"
+[[ "$ALT" == "$RDB" ]] || fail "ALERT does not use RDB"
+[[ "$CRT" == "$ORG" ]] || fail "CRITICAL does not use ORG"
+[[ "$ERR" == "$RD" ]] || fail "ERROR does not use RD"
+[[ "$WARN" == "$YWB" ]] || fail "WARNING does not use YWB"
+[[ "$NTC" == "$BL" ]] || fail "NOTICE does not use BL"
+[[ "$INF" == "$YW" ]] || fail "INFO does not use YW"
+[[ "$DBG" == "$YWB" ]] || fail "DEBUG does not use YWB"
+
+# Developer mode overrides the presentation greens, then restores defaults.
+dev_mode=1
+color
+[[ "$BGN" == $'\033[4;91m' ]] || fail "developer BGN override missing"
+[[ "$GN" == $'\033[1;91m' ]] || fail "developer GN override missing"
+[[ "$DGN" == $'\033[31m' ]] || fail "developer DGN override missing"
+unset dev_mode
+color
+[[ "$BGN" == $'\033[4;92m' ]] || fail "BGN did not restore after developer mode"
+[[ "$GN" == $'\033[1;92m' ]] || fail "GN did not restore after developer mode"
+[[ "$DGN" == $'\033[32m' ]] || fail "DGN did not restore after developer mode"
+
 # Debug output is selected by section.
 parse_debug_mode
 msg_debug build "suppressed diagnostic"
