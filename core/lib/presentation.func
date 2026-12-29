@@ -549,7 +549,7 @@ presentation_prompt() {
 	last_line="${_PRES_MAIN_LINES[count - 1]}"
 	col=$(("${#last_line}" + 1))
 	((col > main_width)) && col=$main_width
-	printf '\\033[%d;%dH\\033[?25h' "$row" "$col" > /dev/tty
+	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
 }
 # Append a completed interactive response to the prompt already in the main panel.
 # The caller supplies only display-safe text (password callers pass the mask).
