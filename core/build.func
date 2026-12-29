@@ -33,9 +33,9 @@ _CSNG_ENGINE_MODULES=(
 	core/api/telemetry.func
 	core/core.func
 	core/error_handler.func
-	core/dev-mode.func
-	core/debug-mode.func
-	core/debug-trap.func
+	core/dev/dev-mode.func
+	core/dev/debug-mode.func
+	core/dev/debug-trap.func
 	core/host/validate.func
 	core/host/preflight.func
 	core/ui/validate.func
