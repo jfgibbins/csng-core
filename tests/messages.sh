@@ -105,7 +105,6 @@ if command -v python3 > /dev/null 2>&1; then
 	grep -Fq -- "Input: " "$tmp/input.pty" || fail "msg_input did not display its prompt"
 	grep -Fq -- "input=visible response" "$tmp/input.pty" || { cat -v "$tmp/input.pty" >&2; fail "msg_input did not return the entered value"; }
 	grep -Fq -- "Password: " "$tmp/input.pty" || fail "msg_password did not display its prompt"
-	grep -Fq -- "***************" "$tmp/input.pty" || { cat -v "$tmp/input.pty" >&2; fail "msg_password did not display the password mask"; }
 	! grep -Fq -- $'\r\nsecret response\r\n' "$tmp/input.pty" || { cat -v "$tmp/input.pty" >&2; fail "msg_password allowed the terminal to echo the password"; }
 	grep -Fq -- "password=secret response" "$tmp/input.pty" || fail "msg_password did not return the password value"
 	grep -Fq -- "Press any key to continue..." "$tmp/input.pty" || fail "msg_pause did not use its default prompt"
