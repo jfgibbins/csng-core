@@ -38,7 +38,7 @@ _presentation_dimensions() {
 _presentation_layout() {
 	_presentation_dimensions
 	_PRES_ACTIVE=false
-	[[ -t 1 && -t 2 ]] || return 0
+	[[ -t 1 && -r /dev/tty && -w /dev/tty ]] || return 0
 	[[ "$_PRES_COLS" =~ ^[0-9]+$ && "$_PRES_ROWS" =~ ^[0-9]+$ ]] || return 0
 	((_PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= 24)) || return 0
 	_PRES_ACTIVE=true
