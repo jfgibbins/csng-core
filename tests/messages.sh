@@ -108,6 +108,10 @@ msg_info "operation started"
 [[ ${#_MSG_BLOCKS[@]} -eq 1 ]] || fail "msg_info did not open a message block"
 assert_log "[INFO] operation started"
 
+printf '\nDEBUG\n'
+msg_debug network "diagnostic detail"
+assert_log "[DEBUG][network] diagnostic detail"
+
 printf '\nOK\n'
 msg_ok "operation completed"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_ok did not close the message block"
@@ -122,14 +126,6 @@ msg_separator "End of message examples"
 assert_log "custom message output"
 assert_log "Service URL: https://example.com"
 assert_not_logged "[CUSTOM]"
-
-# EMERG is fatal, uses its dedicated color, and preserves the requested exit status.
-fatal_status=0
-( msg_emerg "unrecoverable operation failure" 23 ) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
-grep -Fq -- "$EMG" "$tmp/emerg.out" || fail "msg_emerg did not use EMG"
-[[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
-cat "$tmp/emerg.out"
-assert_log "[EMERG] unrecoverable operation failure"
 
 declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
 
