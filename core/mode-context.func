@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# MODE-CONTEXT.FUNC — SHARED DEVELOPER AND DEBUG CONTEXT
+# ==============================================================================
+
+[[ -n "${_CSNG_MODE_CONTEXT_LOADED:-}" ]] && return 0
+_CSNG_MODE_CONTEXT_LOADED=1
+
+# Print the resolved engine, script, application, and runtime context.
+# Shared by developer-mode and debug-mode startup diagnostics.
+_csng_print_mode_context() {
+	local label="${1:?context label required}"
+	local modes="${2:-}"
+	local engine
+
+	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
+		engine="local checkout (${CSNG_CORE_ROOT})"
+	elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" || -n "${_CSNG_PREFETCH_ROOTS[core]:-}" ]]; then
+		engine="prefetched (${_CSNG_PREFETCH_ROOT:-${_CSNG_PREFETCH_ROOTS[core]}})"
+	else
+		engine="network (${CSNG_CORE_URL:-unset})"
+	fi
+
+	{
+		printf '  ── %s context ─────────────────────────────────────────────\n' "$label"
+		printf '  %-14s %s\n' "engine" "$engine"
+		printf '  %-14s %s\n' "engine url" "${CSNG_CORE_URL:-unset}"
+		printf '  %-14s %s\n' "scripts root" "${CSNG_SCRIPTS_ROOT:-none (remote)}"
+		printf '  %-14s %s\n' "scripts url" "${CSNG_SCRIPTS_URL:-unset}"
+		printf '  %-14s %s\n' "app" "${APP:-?} (${NSAPP:-?}, type ${APP_TYPE:-?})"
+		printf '  %-14s %s\n' "platform" "${_CSNG_PLATFORM:-unknown}"
+		printf '  %-14s %s\n' "arch" "$(uname -m 2> /dev/null || printf unknown)"
+		if command -v pveversion > /dev/null 2>&1; then
+			printf '  %-14s %s\n' "pve" "$(pveversion 2> /dev/null | head -n1)"
+		fi
+		printf '  %-14s %s\n' "bash" "${BASH_VERSION%%(*}"
+		printf '  %-14s %s\n' "curl" "$(curl --version 2> /dev/null | head -n1 | awk '{print $2}')"
+		printf '  %-14s %s\n' "session" "${SESSION_ID:-none}"
+		printf '  %-14s %s\n' "modes" "${modes:-none}"
+		printf '  ────────────────────────────────────────────────────────────\n'
+	} >&2
+}
