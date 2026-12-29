@@ -484,7 +484,11 @@ presentation_prompt() {
   local count start row col main_width diag_height=0 last_line
 
   [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
-  presentation_write main "$prompt"
+  if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
+    _presentation_status_write "$prompt"
+  else
+    presentation_write main "$prompt"
+  fi
 
   header_height=${#_PRES_HEADER_LINES[@]}
   body_top=$((header_height + _PRES_HEADER_OFFSET))
@@ -619,9 +623,8 @@ presentation_close() {
 		_PRES_MAIN_TRANSCRIPT=""
 		_PRES_DIAG_TRANSCRIPT=""
 		_PRES_HEADER_TRANSCRIPT=""
-		# Move from the footer row onto the final terminal row so the shell
-		# prompt starts on a clean line without scrolling the completed frame.
-		printf '\033[%d;1H\033[0m\033[?25h\033[K\r\n' "$((_PRES_ROWS - 1))" > /dev/tty
+		# Leave the cursor at the start of the final terminal row for the shell prompt.
+		printf '\033[0m\033[?25h\033[%d;1H\033[2K' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
 		_PRES_STDERR_PID=""
 	fi
