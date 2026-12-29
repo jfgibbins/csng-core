@@ -146,7 +146,7 @@ _msg_severity() {
 	stop_spinner
 	_MSG_BLOCKS=()
 	[[ -z "$msg" ]] && return 0
-	_msg_print "$symbol" "$msg" "$color_code" >&2
+	_msg_print "$symbol" "$msg" "$color_code"
 	log_msg "[$level] $msg"
 }
 
@@ -325,7 +325,7 @@ msg_info() {
 	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
-		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}" >&2
+		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${YW}" "${msg}${CL}"
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
