@@ -92,6 +92,10 @@ _presentation_redraw() {
 	local side_width=$((cols * 32 / 100))
 	local main_width=$((cols - side_width - 1))
 	local side_left=$((main_width + 2))
+	local description_length=${#_PRES_DESCRIPTION}
+	local description_col=$((cols - description_length + 1))
+	(( description_col < side_left )) && description_col=$side_left
+	local description_width=$((cols - description_col + 1))
 	local header_height=4 footer_height=2 diag_height=0
 	local body_top=$((header_height + 2))
 	local footer_top=$((rows - footer_height + 1))
@@ -107,7 +111,7 @@ _presentation_redraw() {
 	(( main_height >= 4 )) || return 0
 
 	_presentation_put 1 1 "$main_width" "$_PRES_APP_NAME"
-	_presentation_put 1 "$side_left" "$side_width" "$_PRES_DESCRIPTION"
+	_presentation_put 1 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
 	_presentation_rule 2 1 "$cols" "="
 	_presentation_rule 3 1 "$cols" " "
 	_presentation_rule 4 1 "$cols" "-"
@@ -220,8 +224,15 @@ presentation_progress() {
 
 # Recalculate after a resize. The caller owns SIGWINCH handling.
 presentation_refresh() {
+	local was_active="$_PRES_ACTIVE"
 	_presentation_layout
-	_presentation_redraw
+	if [[ "$was_active" == true && "$_PRES_ACTIVE" != true ]]; then
+		printf '\033[?25h\033[%d;1H\n' "${_PRES_ROWS:-1}"
+	elif [[ "$was_active" != true && "$_PRES_ACTIVE" == true ]]; then
+		_presentation_redraw
+	else
+		_presentation_redraw
+	fi
 }
 
 # Restore cursor visibility and leave the terminal at the bottom of the layout.
