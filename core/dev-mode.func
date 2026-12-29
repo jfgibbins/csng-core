@@ -90,14 +90,6 @@ dev_mode_context() {
 		printf '  %-14s %s\n' "logs" "Replaced by standard per-run logging (log_msg / _CS_RUN_LOG); not persistent /var/log logging"
 		printf '  %-14s %s\n' "verbose" "Replaced by var_verbose / VERBOSE"
 		printf '  %-14s %s\n' "ask/menu" "Not currently implemented"
-		printf '\nLegacy developer-mode functions\n'
-		printf '  %-24s %s\n' "dev_mode_context" "Reimplemented here; emits this context report"
-		printf '  %-24s %s\n' "dev_mode_menu" "Not implemented; no replacement"
-		printf '  %-24s %s\n' "dev_mode_timing_summary" "Replaced by overall elapsed-time reporting"
-		printf '  %-24s %s\n' "_dev_timing_dir" "Removed; per-step timing storage is not used"
-		printf '  %-24s %s\n' "_dev_step_key" "Removed; per-step timing is not used"
-		printf '  %-24s %s\n' "_dev_step_start" "Removed; overall timing starts in build.func"
-		printf '  %-24s %s\n' "_dev_step_end" "Removed; overall elapsed time is reported instead"
 	} >&2
 }
 
