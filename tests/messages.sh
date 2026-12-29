@@ -160,7 +160,7 @@ assert_log "custom message output"
 assert_log "Service URL: https://example.com"
 assert_not_logged "[CUSTOM]"
 
-printf '\nPASS message lifecycle, severity colors, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
+printf '\nPASS message lifecycle, interactive input helpers, severity colors, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
 \r\nsecret response\r\n' "$tmp/input.pty" || fail "msg_password allowed the terminal to echo the password"
 	grep -Fq -- "password=secret response" "$tmp/input.pty" || fail "msg_password did not return the password value"
 	grep -Fq -- "Press any key to continue..." "$tmp/input.pty" || fail "msg_pause did not use its default prompt"
