@@ -236,33 +236,75 @@ msg_emerg() {
 	else
 		rc=1
 	fi
+
+	_cs_reattach_output
 	stop_spinner
+	_MSG_BLOCKS=()
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity EMERG "${ICON_EMERG:-☠️ }" "$EMG" "[FATAL] $msg"
+	local prefix="${_CSNG_TIMING_PREFIX:-}"
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_EMERG:-☠️ }" "$EMG" "[FATAL] $msg" "${CL:-}"
+	log_msg "[EMERG] [FATAL] $msg"
 	exit "$rc"
 }
 
 msg_alert() {
-	local msg="$*"
+	local msg="$*" prefix="${_CSNG_TIMING_PREFIX:-}"
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $msg"
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $msg" "${CL:-}"
+	log_msg "[ALERT] [ALERT] $msg"
 }
 
 msg_crit() {
-	local msg="$*"
+	local msg="$*" prefix="${_CSNG_TIMING_PREFIX:-}"
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "[CRIT] $msg"
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${ICON_CRIT:-❗}" "$CRT" "[CRITICAL] $msg" "${CL:-}"
+	log_msg "[CRITICAL] [CRIT] $msg"
 }
 
 msg_error() {
-	local msg="$1" level="${2:-ERROR}"
+	local msg="$1" level="${2:-ERROR}" prefix="${_CSNG_TIMING_PREFIX:-}"
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+	[[ -z "${msg}" ]] && return 0
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity "$level" "${CROSS:-✖️ }" "$RD" "$msg"
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${CROSS:-✖️ }" "$RD" "[$level] $msg" "${CL:-}"
+	log_msg "[$level] $msg"
 }
 
-msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
+msg_warn() {
+	local msg="$1" prefix="${_CSNG_TIMING_PREFIX:-}"
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+	[[ -z "${msg}" ]] && return 0
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$YWB" "[WARN] $msg" "${CL:-}"
+	log_msg "[WARN] $msg"
+}
 
-msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$NTC" "$*"; }
+msg_notice() {
+	local msg="$*" prefix="${_CSNG_TIMING_PREFIX:-}"
+	_cs_reattach_output
+	stop_spinner
+	_MSG_BLOCKS=()
+	[[ -z "${msg}" ]] && return 0
+	unset _CSNG_TIMING_PREFIX
+	printf '%b%s%b%s%b\\n' "${BFR:-}" "${prefix}${INFO:-ℹ️ }" "$NTC" "[NOTICE] $msg" "${CL:-}"
+	log_msg "[NOTICE] $msg"
+}
 
 # Display an input prompt in the main presentation panel when active.
 _msg_input_prompt() {
