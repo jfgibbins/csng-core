@@ -54,13 +54,19 @@ assert_log "[DEBUG][network] all-sections diagnostic"
 
 # Timing is rendered with the informational message.
 _CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +9 ms ${CL}"
-info_timing_output="$(msg_info "timed informational step" 2>&1)"
+msg_info "timed informational step" > "$tmp/info.stdout" 2> "$tmp/info.stderr"
+info_timing_output="$(<"$tmp/info.stdout")"
+[[ ! -s "$tmp/info.stderr" ]] || fail "msg_info wrote message output to stderr instead of stdout"
 [[ "$info_timing_output" == *"[DEV] +9 ms"* ]] || fail "development timing prefix was not rendered with msg_info"
 [[ "$info_timing_output" == *"⏳"* ]] || fail "msg_info hourglass was missing after timing prefix"
 [[ "$info_timing_output" == *"timed informational step"* ]] || fail "msg_info text was missing after timing prefix"
 [[ "$info_timing_output" != *"[DEBUG]"* && "$info_timing_output" != *"[timing]"* ]] || fail "development timing used debug/timing labels"
-# Command substitution runs msg_info in a subshell, so clear the test prefix here.
+# Clear the test prefix before checking severity output routing.
 unset _CSNG_TIMING_PREFIX
+_MSG_BLOCKS=()
+msg_warn "stdout severity routing check" > "$tmp/severity.stdout" 2> "$tmp/severity.stderr"
+grep -Fq -- "stdout severity routing check" "$tmp/severity.stdout" || fail "severity message was not written to stdout"
+[[ ! -s "$tmp/severity.stderr" ]] || fail "severity message was written to stderr"
 
 printf '\nSyslog severity messages (highest to lowest)\n'
 
