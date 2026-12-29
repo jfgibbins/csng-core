@@ -113,6 +113,13 @@ _msg_block_resume() {
 
 	SPINNER_MSG="${_MSG_BLOCKS[-1]}"
 
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_start > /dev/null; then
+		presentation_status_start "${TAB}⠋${TAB}${INF}${SPINNER_MSG}${CL}"
+		color_spinner
+		_msg_spinner_start
+		return 0
+	fi
+
 	if is_verbose_mode || is_alpine; then
 		printf '\r\033[K%b%b%b\n' "${TAB}⏳${TAB}" "${YW}" "${SPINNER_MSG}${CL}" >&2
 		return 0
@@ -208,7 +215,11 @@ spinner() {
 	local i=0
 	while true; do
 		local index=$((i++ % ${#chars[@]}))
-		printf "\r\033[2K%s %b" "${CS_YWB}${chars[$index]}${CS_CL}" "${CS_YWB}${msg}${CS_CL}"
+		if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_frame > /dev/null; then
+			presentation_status_frame "${chars[$index]}"
+		else
+			printf "\r\033[2K%s %b" "${CS_YWB}${chars[$index]}${CS_CL}" "${CS_YWB}${msg}${CS_CL}"
+		fi
 		sleep 0.1 2> /dev/null || command sleep 0.1 2> /dev/null || break
 	done
 }
@@ -410,6 +421,13 @@ msg_info() {
 	stop_spinner
 	SPINNER_MSG="$msg"
 	_MSG_BLOCKS+=("$msg")
+
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_start > /dev/null; then
+		presentation_status_start "${TAB}⠋${TAB}${INF}${msg}${CL}"
+		color_spinner
+		_msg_spinner_start
+		return 0
+	fi
 
 	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
