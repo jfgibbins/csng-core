@@ -15,6 +15,10 @@ color() {
 	printf -v YWB '\033[93m'   # Bright yellow
 	printf -v BL '\033[36m'    # Cyan
 	printf -v RD '\033[01;31m' # Bold red
+	printf -v EMG '\\033[1;35m'   # Bold bright magenta (EMERG)
+	printf -v ALT '\\033[1;31m'   # Bold bright red (ALERT)
+	printf -v CRT '\\033[38;5;208m' # Orange (CRITICAL)
+	printf -v NTC '\\033[36m'      # Cyan (NOTICE)
 	printf -v BGN '\033[4;92m' # Underlined bright green
 	printf -v GN '\033[1;92m'  # Bold bright green
 	printf -v DGN '\033[32m'   # Dark green
@@ -258,13 +262,14 @@ msg_emerg() {
 		rc=1
 	fi
 	stop_spinner
-	msg_error "$msg" EMERG
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+	_msg_severity EMERG "${CROSS:-✖️ }" "$EMG" "$msg"
 	exit "$rc"
 }
 
-msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
+msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$ALT" "$*"; }
 
-msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
+msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$CRT" "$*"; }
 
 msg_error() {
 	local msg="$1" level="${2:-ERROR}"
@@ -274,7 +279,7 @@ msg_error() {
 
 msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
 
-msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"; }
+msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$NTC" "$*"; }
 
 msg_info() {
 	_cs_reattach_output
