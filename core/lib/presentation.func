@@ -160,6 +160,9 @@ _presentation_render_panel_tail() {
 
 _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
+	# Keep the current frame stable while a prompt is reading directly from the
+	# terminal. Stream readers continue recording output; redraw after input ends.
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
 
 	# Stream readers are separate processes. Reload header lines written after
 	# they were started so a diagnostics-triggered redraw cannot erase the header.
@@ -508,13 +511,14 @@ presentation_prompt() {
   local count start row col main_width diag_height=0 last_line
 
   [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
-  # The prompt must remain visible while input is read directly from the TTY.
-  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
+  # Draw the prompt before freezing the frame. Once the marker exists,
+  # asynchronous redraws are deferred until the input has completed.
   if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
     _presentation_status_write "$prompt"
   else
     presentation_write main "$prompt"
   fi
+  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
 
   header_height=${#_PRES_HEADER_LINES[@]}
   body_top=$((header_height + _PRES_HEADER_OFFSET))
