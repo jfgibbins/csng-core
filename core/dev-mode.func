@@ -32,6 +32,11 @@ parse_dev_mode() {
 			msg_warn "Unknown dev_mode '$mode' — known modes: ${_CSNG_DEV_MODE_FLAGS[*]}"
 		fi
 	done
+
+	if (("${#active[@]}" > 0)); then
+		dev_mode_context
+	fi
+	return 0
 }
 
 # Print the resolved engine, script, application, and runtime context.
@@ -105,6 +110,7 @@ parse_debug_mode() {
 		if [[ "$section" == all ]]; then
 			_CSNG_DEBUG_MODE_ALL=true
 			_CSNG_DEBUG_MODE_SECTIONS=()
+			debug_mode_context
 			return 0
 		fi
 		[[ "$section" =~ ^[a-z][a-z0-9_-]*$ ]] || {
@@ -114,7 +120,10 @@ parse_debug_mode() {
 		_CSNG_DEBUG_MODE_SECTIONS+=("$section")
 	done
 
-	( ${#_CSNG_DEBUG_MODE_SECTIONS[@]} > 0 || "${_CSNG_DEBUG_MODE_ALL:-false}" == true ) && debug_mode_context
+	if (("${#_CSNG_DEBUG_MODE_SECTIONS[@]}" > 0)); then
+		debug_mode_context
+	fi
+	return 0
 }
 
 csng_debug_enabled() {
