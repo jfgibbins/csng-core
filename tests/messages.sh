@@ -52,14 +52,6 @@ csng_debug_enabled network || fail "debug_mode=all did not enable every section"
 msg_debug network "all-sections diagnostic"
 assert_log "[DEBUG][network] all-sections diagnostic"
 
-# INFO opens a step; OK closes it.
-msg_info "operation started"
-[[ ${#_MSG_BLOCKS[@]} -eq 1 ]] || fail "msg_info did not open a message block"
-msg_ok "operation completed"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_ok did not close the message block"
-assert_log "[INFO] operation started"
-assert_log "[OK] operation completed"
-
 # Timing is rendered with the informational message.
 _CSNG_TIMING_PREFIX="${SEARCH}${YWB}[DEV] +9 ms ${CL}"
 info_timing_output="$(msg_info "timed informational step" 2>&1)"
@@ -67,30 +59,61 @@ info_timing_output="$(msg_info "timed informational step" 2>&1)"
 [[ "$info_timing_output" == *"⏳"* ]] || fail "msg_info hourglass was missing after timing prefix"
 [[ "$info_timing_output" == *"timed informational step"* ]] || fail "msg_info text was missing after timing prefix"
 [[ "$info_timing_output" != *"[DEBUG]"* && "$info_timing_output" != *"[timing]"* ]] || fail "development timing used debug/timing labels"
+# Command substitution runs msg_info in a subshell, so clear the test prefix here.
+unset _CSNG_TIMING_PREFIX
 
-# Warning and error terminate the active step display.
-msg_info "warning step"
-msg_warn "optional operation was skipped"
-[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
-assert_log "[WARN] optional operation was skipped"
+printf '\nSyslog severity messages (highest to lowest)\n'
 
-msg_info "error step"
+printf '\nEMERG\n'
+fatal_status=0
+( msg_emerg "unrecoverable operation failure" 23 ) > "$tmp/emerg.out" 2>&1 || fatal_status=$?
+cat "$tmp/emerg.out"
+grep -Fq -- "$EMG" "$tmp/emerg.out" || fail "msg_emerg did not use EMG"
+[[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
+assert_log "[EMERG] unrecoverable operation failure"
+
+printf '\nALERT\n'
+alert_output="$(msg_alert "immediate attention required" 2>&1)"
+printf '%s\n' "$alert_output"
+[[ "$alert_output" == *"$ALT"* ]] || fail "msg_alert did not use ALT"
+assert_log "[ALERT] immediate attention required"
+
+printf '\nCRITICAL\n'
+crit_output="$(msg_crit "critical condition" 2>&1)"
+printf '%s\n' "$crit_output"
+[[ "$crit_output" == *"$CRT"* ]] || fail "msg_crit did not use CRT"
+assert_log "[CRITICAL] critical condition"
+
+printf '\nERROR\n'
+_MSG_BLOCKS=("error step")
 msg_error "operation failed; execution may continue"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
 [[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
 assert_log "[ERROR] operation failed; execution may continue"
 
-# Additional syslog severity functions use their dedicated colors.
-alert_output="$(msg_alert "immediate attention required" 2>&1)"
-crit_output="$(msg_crit "critical condition" 2>&1)"
+printf '\nWARN\n'
+_MSG_BLOCKS=("warning step")
+msg_warn "optional operation was skipped"
+[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
+assert_log "[WARN] optional operation was skipped"
+
+printf '\nNOTICE\n'
 notice_output="$(msg_notice "significant event" 2>&1)"
-[[ "$alert_output" == *"$ALT"* ]] || fail "msg_alert did not use ALT"
-[[ "$crit_output" == *"$CRT"* ]] || fail "msg_crit did not use CRT"
+printf '%s\n' "$notice_output"
 [[ "$notice_output" == *"$NTC"* ]] || fail "msg_notice did not use NTC"
-printf '%s\n' "$alert_output" "$crit_output" "$notice_output"
-assert_log "[ALERT] immediate attention required"
-assert_log "[CRITICAL] critical condition"
 assert_log "[NOTICE] significant event"
+
+printf '\nINFO\n'
+msg_info "operation started"
+[[ ${#_MSG_BLOCKS[@]} -eq 1 ]] || fail "msg_info did not open a message block"
+assert_log "[INFO] operation started"
+
+printf '\nOK\n'
+msg_ok "operation completed"
+[[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_ok did not close the message block"
+assert_log "[OK] operation completed"
+
+declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
 
 # Presentation helpers are not severity levels.
 msg_custom "◆" '\e[36m' "custom message output"
