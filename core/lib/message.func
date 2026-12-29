@@ -274,10 +274,11 @@ _msg_input_prompt() {
 	fi
 }
 
-# Refresh the presentation after an interactive response.
-_msg_input_refresh() {
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_refresh > /dev/null; then
-		presentation_refresh
+# Persist only the display-safe response in the presentation transcript.
+_msg_input_complete() {
+	local display_value="$1"
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt_append > /dev/null; then
+		presentation_prompt_append "$display_value"
 	fi
 }
 
@@ -288,7 +289,7 @@ msg_input() {
 	_msg_input_prompt "$prompt"
 	IFS= read -r value < /dev/tty || return $?
 	printf -v "$variable" '%s' "$value"
-	_msg_input_refresh
+	_msg_input_complete "$value"
 }
 
 # Read a password without exposing its characters; display one asterisk per
@@ -975,7 +976,7 @@ icons
 	done
 	printf '\n' > /dev/tty
 	printf -v "$variable" '%s' "$value"
-	_msg_input_refresh
+	_msg_input_complete "${value//?/\*}"
 }
 
 # Pause until a single key is pressed.
