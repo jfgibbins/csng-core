@@ -422,52 +422,6 @@ presentation_write() {
 	esac
 }
 
-# Start a message status line that can be animated without entering the captured
-# stdout stream. The spinner subprocess updates only the leading glyph on /dev/tty.
-presentation_status_start() {
-	local line="$1" header_height body_top footer_top body_bottom body_height main_height diag_height=0
-	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s\n' "$line"; return 0; }
-	presentation_write main "$line"
-	header_height=${#_PRES_HEADER_LINES[@]}
-	body_top=$((header_height + _PRES_HEADER_OFFSET))
-	footer_top=$((_PRES_ROWS - _PRES_FOOTER_HEIGHT + 1))
-	body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
-	body_height=$((body_bottom - body_top + 1))
-	main_height=$body_height
-	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-		diag_height=$_PRES_DIAG_HEIGHT
-		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
-	fi
-	_PRES_STATUS_ROW=$((body_top + ${#_PRES_MAIN_LINES[@]} - 1))
-	(( _PRES_STATUS_ROW >= body_top + main_height )) && _PRES_STATUS_ROW=$((body_top + main_height - 1))
-	_PRES_STATUS_ACTIVE=true
-}
-
-presentation_status_frame() {
-	local frame="$1"
-	[[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] || return 0
-	printf '\033[%d;3H%s' "$_PRES_STATUS_ROW" "$frame" > /dev/tty
-}
-
-# Replace the active status line in the transcript when its operation completes.
-presentation_status_complete() {
-	local line="$1" temp
-	[[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] || {
-		presentation_write main "$line"
-		return 0
-	}
-	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
-	sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
-	printf '%s\n' "$line" >> "$temp"
-	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
-	_PRES_MAIN_LINES=()
-	while IFS= read -r line || [[ -n "$line" ]]; do
-		_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
-	done < "$_PRES_MAIN_TRANSCRIPT"
-	_PRES_STATUS_ACTIVE=false
-	_presentation_redraw
-}
-
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
 presentation_prompt() {
   local prompt="$*" rows="$_PRES_ROWS" cols="$_PRES_COLS"
