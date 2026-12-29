@@ -280,8 +280,6 @@ msg_input() {
 
 	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_refresh > /dev/null; then
 		presentation_refresh
-		# Leave the interactive shell prompt below the presentation frame.
-		printf '\033[?25h\033[%d;1H' "${_PRES_ROWS:-1}" > /dev/tty
 	fi
 }
 
