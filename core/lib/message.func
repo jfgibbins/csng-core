@@ -54,6 +54,7 @@ icons() {
 	DNSOK="✔️ "
 	DNSFAIL="${TAB}✖️${TAB}"
 	INFO="${TAB}💡${TAB}"
+	QUESTION="${TAB}❓${TAB}${CL}"
 	OVERRIDE="${TAB}🔀${TAB}${CL}"
 	OS="${TAB}🖥️${TAB}${CL}"
 	OSVERSION="${TAB}🌟${TAB}${CL}"
@@ -318,11 +319,16 @@ msg_notice() {
 
 # Display an input prompt in the main presentation panel when active.
 _msg_input_prompt() {
-	local prompt="$1"
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
-		presentation_prompt "$prompt"
+	local prompt="$1" formatted_prompt
+	if [[ "$2" == password ]]; then
+		formatted_prompt="${VERIFYPW}${INF}${prompt}${CL}"
 	else
-		printf '%s' "$prompt" > /dev/tty
+		formatted_prompt="${QUESTION}${INF}${prompt}${CL}"
+	fi
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
+		presentation_prompt "$formatted_prompt"
+	else
+		printf '%b' "$formatted_prompt" > /dev/tty
 	fi
 }
 
