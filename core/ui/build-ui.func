@@ -26,6 +26,9 @@ _CSNG_LOADED_MODULES+=(core/dev/error_handler.func)
 # Implemented with custom CSNG source file - Partial implementation
 _csng_source_repo_file core core/dev/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev/dev-mode.func)
+# Debug section selection and csng_debug_enabled
+_csng_source_repo_file core core/dev/debug-mode.func || return $?
+_CSNG_LOADED_MODULES+=(core/dev/debug-mode.func)
 # Implemented with custom CSNG source file
 _csng_source_repo_file core core/dev/debug-trap.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev/debug-trap.func)
