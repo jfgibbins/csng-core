@@ -400,6 +400,13 @@ msg_info() {
 	SPINNER_MSG="$msg"
 	_MSG_BLOCKS+=("$msg")
 
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_start > /dev/null; then
+		local timing_prefix="${_CSNG_TIMING_PREFIX:-}"
+		unset _CSNG_TIMING_PREFIX
+		presentation_status_start "$timing_prefix" "${INF}" "$msg" "${CL}"
+		return
+	fi
+
 	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
@@ -481,7 +488,13 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	_msg_print "$CM" "$msg" "$GN"
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		local timing_prefix="${_CSNG_TIMING_PREFIX:-}"
+		unset _CSNG_TIMING_PREFIX
+		presentation_status_complete "$timing_prefix" "$CM" "$msg" "$GN" "${CL}"
+	else
+		_msg_print "$CM" "$msg" "$GN"
+	fi
 	log_msg "[OK] $msg"
 
 	local sanitized_key
