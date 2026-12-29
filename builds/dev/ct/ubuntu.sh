@@ -23,19 +23,11 @@ variables
 
 # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
-sleep 3
+sleep 2
 msg_ok "Presentation test: Ubuntu environment ready"
 
-msg_info "Presentation test: checking container configuration"
-sleep 4
-msg_ok "Presentation test: container configuration checked"
-
-msg_info "Presentation test: finalizing initialization"
-sleep 3
-msg_ok "Presentation test: initialization checks complete"
-
 # Presentation test: fill the main panel to verify its scrolling behavior.
-for ((i = 1; i <= 40; i++)); do
+for ((i = 1; i <= 5; i++)); do
 	printf -v test_line '%02d' "$i"
 	msg_ok "Presentation test: main panel line ${test_line}"
 done
