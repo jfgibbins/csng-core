@@ -303,7 +303,7 @@ msg_password() {
 	IFS= read -r value < /dev/tty
 	status=$?
 	stty "$tty_settings" < /dev/tty || return $?
-	printf '%*s' "${#value}" '' | tr ' ' '*'
+	printf '%*s' "${#value}" '' | tr ' ' '*' > /dev/tty
 	printf '\n' > /dev/tty
 	((status == 0)) || return "$status"
 	printf -v "$variable" '%s' "$value"
