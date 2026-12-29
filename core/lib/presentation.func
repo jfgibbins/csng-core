@@ -22,7 +22,7 @@ _PRES_PROGRESS=0
 _PRES_PROGRESS_LABEL=""
 _PRES_MIN_WIDTH=100
 _PRES_MIN_ROWS=24
-_PRES_DIAG_HEIGHT=20
+_PRES_DIAG_HEIGHT=10
 _PRES_FOOTER_HEIGHT=2
 _PRES_SIDE_WIDTH_PERCENT=35
 _PRES_MIN_MAIN_HEIGHT=4
@@ -140,7 +140,6 @@ _presentation_render_panel() {
 	done
 }
 
-
 # Scroll only the selected panel. DECSTBM sets the vertical scroll region;
 # DECSLRM (xterm-style left/right margins) keeps the adjacent panel untouched.
 _presentation_scroll_panel() {
@@ -245,8 +244,8 @@ _presentation_render_stream_panel() {
 	local body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
 	local body_height=$((body_bottom - body_top + 1))
 	local diag_height=0 main_height="$body_height" diag_top=0
-	local side_width=$(( _PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE ))
-	local main_width=$(( _PRES_COLS - side_width - _PRES_BORDER_WIDTH ))
+	local side_width=$((_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
+	local main_width=$((_PRES_COLS - side_width - _PRES_BORDER_WIDTH))
 	local top height width count
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
@@ -256,10 +255,14 @@ _presentation_render_stream_panel() {
 	fi
 	if [[ "$panel" == diagnostics ]]; then
 		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
-		top="$diag_top"; height="$diag_height"; width="$_PRES_COLS"
+		top="$diag_top"
+		height="$diag_height"
+		width="$_PRES_COLS"
 		count="${#_PRES_DIAG_LINES[@]}"
 	else
-		top="$body_top"; height="$main_height"; width="$main_width"
+		top="$body_top"
+		height="$main_height"
+		width="$main_width"
 		count="${#_PRES_MAIN_LINES[@]}"
 	fi
 	((height > 0 && width > 0)) || return 0
@@ -501,7 +504,6 @@ presentation_close() {
 	fi
 	_PRES_ACTIVE=false
 }
-
 
 # Resolve the script identity and render its presentation header.
 # Identity precedence: APP environment, explicit argument, calling script name.
