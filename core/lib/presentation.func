@@ -105,7 +105,7 @@ _presentation_redraw() {
 	local main_height="$body_height" diag_top=0 row
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-		diag_height=6
+		diag_height=9
 		main_height=$((body_height - diag_height - 1))
 		diag_top=$((body_top + main_height + 1))
 	fi
@@ -127,7 +127,7 @@ _presentation_redraw() {
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		_presentation_rule "$((diag_top - 1))" 1 "$cols" "-"
 		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
-		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 5 1 "$cols"
+		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
 	fi
 
 	_presentation_rule "$((footer_top - 1))" 1 "$cols" "="
@@ -144,16 +144,38 @@ _presentation_redraw() {
 
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
+_presentation_render_stream_panel() {
+	local panel="$1"
+	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
+	local header_height=${#_PRES_APP_LINES[@]}
+	local body_top=$((header_height + 2))
+	local footer_top=$((rows - 1))
+	local body_bottom=$((footer_top - 2))
+	local body_height=$((body_bottom - body_top + 1))
+	local side_width=$((cols * 32 / 100))
+	local main_width=$((cols - side_width - 1))
+	local side_left=$((main_width + 2))
+	local diag_height=9
+	local main_height=$((body_height - diag_height - 1))
+	local diag_top=$((body_top + main_height + 1))
+	if [[ "$panel" == diagnostics ]]; then
+		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
+		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
+	else
+		_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
+	fi
+}
+
 _presentation_stream() {
 	local panel="$1" line
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		if [[ "$panel" == diagnostics ]]; then
 			_PRES_DIAG_ENABLED=true
-			_presentation_append _PRES_DIAG_LINES 5 "$line"
+			_presentation_append _PRES_DIAG_LINES 8 "$line"
 		else
-			_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$line"
+			_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 20))" "$line"
 		fi
-		_presentation_redraw
+		_presentation_render_stream_panel "$panel"
 	done
 }
 
@@ -184,7 +206,7 @@ presentation_init() {
 
 	# Keep the streams distinct. Each reader writes only to its assigned panel.
 	exec 3>&1 4>&2
-	exec > >(_presentation_stream main) 2> >(_presentation_stream diagnostics)
+	exec > >(_presentation_stream main > /dev/null 2>&1) 2> >(_presentation_stream diagnostics > /dev/null 2>&1)
 }
 
 # Args: main|diagnostics, followed by the text to append.
