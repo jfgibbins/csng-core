@@ -13,7 +13,7 @@ _CSNG_BUILD_UI_LOADED=1
 
 # Implemented with custom CSNG source file
 _csng_source_repo_file core core/lib/message.fun || return $?
-_CSNG_LOADED_MODULES+=(core/shared/msg.func)
+_CSNG_LOADED_MODULES+=(core/lib/message.fun)
 # Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_repo_file core core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
