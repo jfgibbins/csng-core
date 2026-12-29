@@ -116,6 +116,7 @@ printf '\nERROR\n'
 CS_ERROR_MSG=""
 _MSG_BLOCKS=("error step")
 msg_error "operation failed; execution may continue" > "$tmp/error.out"
+cat "$tmp/error.out"
 grep -Fq -- "[ERROR] operation failed; execution may continue" "$tmp/error.out" || fail "msg_error did not print its [ERROR] label"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
 [[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
@@ -124,6 +125,7 @@ assert_log "[ERROR] operation failed; execution may continue"
 printf '\nWARN\n'
 _MSG_BLOCKS=("warning step")
 msg_warn "optional operation was skipped" > "$tmp/warn.out"
+cat "$tmp/warn.out"
 grep -Fq -- "[WARN] optional operation was skipped" "$tmp/warn.out" || fail "msg_warn did not print its [WARN] label"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
 assert_log "[WARN] optional operation was skipped"
