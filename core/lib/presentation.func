@@ -407,6 +407,36 @@ presentation_write() {
 	esac
 }
 
+# Write an interactive prompt into the main panel and place the terminal cursor after it.
+presentation_prompt() {
+  local prompt="$*" rows="$_PRES_ROWS" cols="$_PRES_COLS"
+  local header_height body_top footer_top body_bottom body_height main_height
+  local count start row col main_width diag_height=0 last_line
+
+  [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
+  presentation_write main "$prompt"
+
+  header_height=${#_PRES_HEADER_LINES[@]}
+  body_top=$((header_height + _PRES_HEADER_OFFSET))
+  footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
+  body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
+  body_height=$((body_bottom - body_top + 1))
+  main_height=$body_height
+  if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+    diag_height=$_PRES_DIAG_HEIGHT
+    main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+  fi
+  main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
+  count=${#_PRES_MAIN_LINES[@]}
+  ((count > 0 && main_height > 0)) || return 0
+  start=$((count - main_height))
+  ((start < 0)) && start=0
+  row=$((body_top + count - start - 1))
+  last_line="${_PRES_MAIN_LINES[count - 1]}"
+  col=$((${#last_line} + 1))
+  ((col > main_width)) && col=$main_width
+  printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
+}
 # Set or replace a key/value entry in the right-hand information panel.
 presentation_side() {
 	local key="${1:-}" value="${2:-}" field
