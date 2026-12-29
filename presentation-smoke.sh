@@ -10,8 +10,6 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=core/lib/presentation.func
 source "$script_dir/core/lib/presentation.func"
 
-APP_BANNER="CSNG CORE TEST"
-DESCRIPTION="Presentation and message-formatting smoke test"
 
 # Local equivalents of the formatting setup in message.func.
 color() {
@@ -86,9 +84,10 @@ msg_separator() {
 	fi
 }
 
-presentation_init "$APP_BANNER" "$DESCRIPTION" || {
+presentation_init || {
 	printf 'Split presentation unavailable; running sequential smoke test.\\n'
 }
+presentation_write header "CSNG CORE TEST"
 presentation_diagnostics on
 
 area=main msg_separator "Message formatting"
