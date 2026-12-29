@@ -21,8 +21,8 @@ _CSNG_LOADED_MODULES+=(core/lib/presentation.func)
 _csng_source_repo_file core core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
-_csng_source_repo_file core core/error_handler.func || return $?
-_CSNG_LOADED_MODULES+=(core/error_handler.func)
+_csng_source_repo_file core core/dev/error_handler.func || return $?
+_CSNG_LOADED_MODULES+=(core/dev/error_handler.func)
 # Implemented with custom CSNG source file - Partial implementation
 _csng_source_repo_file core core/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev-mode.func)
