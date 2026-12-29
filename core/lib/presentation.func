@@ -162,7 +162,7 @@ _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
 	# Keep the current frame stable while a prompt is reading directly from the
 	# terminal. Stream readers continue recording output; redraw after input ends.
-	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" && "${1:-}" != force ]] && return 0
 
 	# Stream readers are separate processes. Reload header lines written after
 	# they were started so a diagnostics-triggered redraw cannot erase the header.
@@ -519,14 +519,19 @@ presentation_prompt() {
   local count start row col main_width diag_height=0 last_line
 
   [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
-  # Draw the prompt before freezing the frame. Once the marker exists,
-  # asynchronous redraws are deferred until the input has completed.
-  if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
-    _presentation_status_write "$prompt"
-  else
-    presentation_write main "$prompt"
-  fi
+  # Freeze asynchronous stream redraws before changing the transcript.
+  # Then force one complete frame so the prompt and all existing lines are
+  # visible before control returns to the terminal input reader.
   : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
+  if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
+    local status_temp="${_PRES_MAIN_TRANSCRIPT}.status"
+    { sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$prompt"; } > "$status_temp" || return 1
+    mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
+    _PRES_STATUS_ACTIVE=false
+  else
+    printf '%s\\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT"
+  fi
+  _presentation_redraw force
 
   # Stream readers have private arrays. Reload the shared transcript so
   # cursor placement uses every line written before this prompt.
