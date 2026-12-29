@@ -264,6 +264,26 @@ msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
 
 msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$NTC" "$*"; }
 
+# Read interactive input from the controlling terminal.
+# Args: prompt, optional variable name (defaults to REPLY).
+msg_input() {
+	local prompt="${1:-}" variable="${2:-REPLY}" value
+
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_write > /dev/null; then
+		presentation_write main "$prompt"
+		printf '\033[?25h' > /dev/tty
+	else
+		printf '%s\n' "$prompt"
+	fi
+
+	IFS= read -r value < /dev/tty || return $?
+	printf -v "$variable" '%s' "$value"
+
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_refresh > /dev/null; then
+		presentation_refresh
+	fi
+}
+
 msg_info() {
 	_cs_reattach_output
 
