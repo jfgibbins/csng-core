@@ -12,8 +12,11 @@ _CSNG_BUILD_UI_LOADED=1
 # ==============================================================================
 
 # Implemented with custom CSNG source file
-_csng_source_repo_file core core/lib/message.fun || return $?
-_CSNG_LOADED_MODULES+=(core/lib/message.fun)
+_csng_source_repo_file core core/lib/message.func || return $?
+_CSNG_LOADED_MODULES+=(core/lib/message.func)
+# Shared script presentation functions
+_csng_source_repo_file core core/lib/presentation.func || return $?
+_CSNG_LOADED_MODULES+=(core/lib/presentation.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_repo_file core core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
