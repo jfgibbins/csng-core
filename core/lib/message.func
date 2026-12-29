@@ -472,7 +472,6 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	[[ "${_PRES_ACTIVE:-false}" == true ]] || clear_line
 	_msg_print "$CM" "$msg" "$GN"
 	log_msg "[OK] $msg"
 
