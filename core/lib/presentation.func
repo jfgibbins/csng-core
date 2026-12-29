@@ -268,7 +268,7 @@ presentation_write() {
 				_presentation_append_wrapped _PRES_HEADER_LINES "$_PRES_ROWS" "$_PRES_COLS" "$message" 0
 				_presentation_redraw
 			else
-				printf '%s\\n' "$message"
+				printf '%s\n' "$message"
 			fi
 			;;
 		main)
