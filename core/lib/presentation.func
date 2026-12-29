@@ -174,7 +174,7 @@ _presentation_redraw() {
 	# contains output, the diagnostics panel remains enabled for this run.
 	[[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]] && _PRES_DIAG_ENABLED=true
 
-	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
+	local cols="$_PRES_COLS" rows="$_PRES_ROWS" line
 	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
 	if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
