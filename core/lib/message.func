@@ -269,7 +269,7 @@ msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$NTC" "$*"; }
 msg_input() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value
 
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_write > /dev/null; then
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
 		presentation_prompt "$prompt"
 	else
 		printf '%s' "$prompt"
