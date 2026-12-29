@@ -247,6 +247,12 @@ _presentation_render_stream_panel() {
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
 	fi
+	# The stdout and stderr readers have independent shell state. Detect the
+	# diagnostics panel from its shared transcript in both readers so a main
+	# panel refresh cannot expand into and overwrite the diagnostics area.
+	if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
+		_PRES_DIAG_ENABLED=true
+	fi
 	# Stream readers run in separate processes, so their arrays become stale
 	# whenever the main shell or the other reader updates a transcript. Reload
 	# the selected panel from its transcript before calculating its visible tail.
