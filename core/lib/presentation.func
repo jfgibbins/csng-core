@@ -207,18 +207,27 @@ _presentation_redraw() {
 _presentation_render_stream_panel() {
 	local panel="$1"
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
+	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
+		_PRES_HEADER_LINES=()
+		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
+	fi
 	local header_height=${#_PRES_HEADER_LINES[@]}
 	local body_top=$((header_height + _PRES_HEADER_OFFSET))
 	local footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
 	local body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
 	local body_height=$((body_bottom - body_top + 1))
+	local diag_height=0 main_height="$body_height" diag_top=0
 	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
-	local side_left=$((main_width + _PRES_PANEL_GAP + _PRES_BORDER_WIDTH))
-	local diag_height=$_PRES_DIAG_HEIGHT
-	local main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
-	local diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
+
+	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+		diag_height=$_PRES_DIAG_HEIGHT
+		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+		diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
+	fi
+
 	if [[ "$panel" == diagnostics ]]; then
+		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
 		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" "$diag_height" 1 "$cols"
 	else
 		_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
@@ -226,21 +235,26 @@ _presentation_render_stream_panel() {
 }
 
 _presentation_stream() {
-	local panel="$1" line
+	local panel="$1" line diag_was_enabled
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		# Preserve each stream separately for the completed presentation.
 		if [[ "$panel" == diagnostics ]]; then
 			printf '%s\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
-		else
-			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
-		fi
-		if [[ "$panel" == diagnostics ]]; then
+			diag_was_enabled="$_PRES_DIAG_ENABLED"
 			_PRES_DIAG_ENABLED=true
 			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 		else
-			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
+			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH)) "$line"
 		fi
-		_presentation_redraw
+
+		# Opening diagnostics changes the layout, so redraw once on that
+		# transition. Normal stream traffic updates only its own panel.
+		if [[ "$panel" == diagnostics && "$diag_was_enabled" != true ]]; then
+			_presentation_redraw
+		else
+			_presentation_render_stream_panel "$panel"
+		fi
 	done
 }
 
