@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# PRESENTATION.FUNC — SCRIPT PRESENTATION
+# ==============================================================================
+
+[[ -n "${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
+_CSNG_PRESENTATION_LOADED=1
+
+# Shared script presentation functions.
+# Header lookup and display (header_info) belong here.
+# Implementation is pending.
