@@ -15,17 +15,23 @@ _CS_RUN_LOG="${_CS_RUN_LOG:-/tmp/build-$(date +%Y%m%d_%H%M%S).log}"
 # Message functions in syslog severity order (0 = emerg, 7 = debug)
 # ==============================================================================
 
-msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
-
-msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
-
-msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
-
-msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"; }
-
 # ==============================================================================
 # Remaining public functions (alphabetical)
 # ==============================================================================
+
+# ==============================================================================
+# Internal helpers
+# ==============================================================================
+
+# ==============================================================================
+# Syslog message functions (emergency to debug)
+# ==============================================================================
+
+# ==============================================================================
+# Remaining functions (alphabetical)
+# ==============================================================================
+
+# Initialize terminal formatting after all functions are defined.
 
 # ==============================================================================
 # Internal helpers
@@ -128,11 +134,19 @@ msg_emerg() {
 	exit "$rc"
 }
 
+msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$RD" "$*"; }
+
+msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$RD" "$*"; }
+
 msg_error() {
 	local msg="$1" level="${2:-ERROR}"
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
 	_msg_severity "$level" "${CROSS:-✖️ }" "$RD" "$msg"
 }
+
+msg_warn() { _msg_severity WARN "${INFO:-ℹ️ }" "$YWB" "$1"; }
+
+msg_notice() { _msg_severity NOTICE "${INFO:-ℹ️ }" "$BL" "$*"; }
 
 msg_info() {
 	_cs_reattach_output
