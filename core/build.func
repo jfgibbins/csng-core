@@ -183,8 +183,10 @@ csng_fetch() {
 # Source a repository-relative module from its local file or fetched content.
 # Preserve fetch and source failures rather than hiding them in process substitution.
 _csng_source_repo_file() {
-	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" tmp rc
-	tmp="$(mktemp)" || return 1
+	local repo="${1:?repository required}" rel="${2:?repository-relative path required}" tmp rc tmp_name
+	tmp_name="${rel#core/}"
+	tmp_name="${tmp_name//\//-}"
+	tmp="$(mktemp "${TMPDIR:-/tmp}/csng-${repo}-${tmp_name}.XXXXXX")" || return 1
 	csng_fetch "$repo" "$rel" > "$tmp"
 	rc=$?
 	if ((rc != 0)); then
