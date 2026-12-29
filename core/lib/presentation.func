@@ -576,6 +576,7 @@ presentation_refresh() {
 # Restore cursor visibility and leave the terminal at the bottom of the layout.
 presentation_close() {
 	local line
+	presentation_status_stop
 	if [[ "$_PRES_ACTIVE" == true ]]; then
 		# Restore the original streams first so both readers receive EOF.
 		exec 1>&3 2>&4
