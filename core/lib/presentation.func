@@ -21,6 +21,13 @@ _PRES_DIAG_ENABLED=false
 _PRES_PROGRESS=0
 _PRES_PROGRESS_LABEL=""
 _PRES_MIN_WIDTH=100
+_PRES_MIN_ROWS=24
+_PRES_DIAG_HEIGHT=20
+_PRES_FOOTER_HEIGHT=2
+_PRES_SIDE_WIDTH_PERCENT=35
+_PRES_MIN_MAIN_HEIGHT=4
+_PRES_PANEL_GAP=1
+_PRES_PROGRESS_LABEL_WIDTH=12
 _PRES_MAIN_TRANSCRIPT=""
 _PRES_DIAG_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
@@ -40,7 +47,7 @@ _presentation_layout() {
 	_PRES_ACTIVE=false
 	[[ -t 1 && -r /dev/tty && -w /dev/tty ]] || return 0
 	[[ "$_PRES_COLS" =~ ^[0-9]+$ && "$_PRES_ROWS" =~ ^[0-9]+$ ]] || return 0
-	((_PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= 24)) || return 0
+	((_PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= _PRES_MIN_ROWS)) || return 0
 	_PRES_ACTIVE=true
 }
 
@@ -126,10 +133,10 @@ _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
 
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
-	local side_width=$((cols * 35 / 100))
+	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / 100))
 	local main_width=$((cols - side_width - 1))
-	local side_left=$((main_width + 2))
-	local header_height=${#_PRES_HEADER_LINES[@]} footer_height=2 diag_height=0
+	local side_left=$((main_width + _PRES_PANEL_GAP + 1))
+	local header_height=${#_PRES_HEADER_LINES[@]} footer_height=$_PRES_FOOTER_HEIGHT diag_height=0
 	local body_top=$((header_height + 2))
 	local footer_top=$((rows - footer_height + 1))
 	local body_bottom=$((footer_top - 2))
@@ -137,11 +144,11 @@ _presentation_redraw() {
 	local main_height="$body_height" diag_top=0 row
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-		diag_height=9
-		main_height=$((body_height - diag_height - 1))
-		diag_top=$((body_top + main_height + 1))
+		diag_height=$_PRES_DIAG_HEIGHT
+		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+		diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
 	fi
-	((main_height >= 4)) || return 0
+	((main_height >= _PRES_MIN_MAIN_HEIGHT)) || return 0
 
 	local header_row
 	for ((header_row = 0; header_row < header_height; header_row++)); do
@@ -159,11 +166,11 @@ _presentation_redraw() {
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		_presentation_rule "$((diag_top - 1))" 1 "$cols" "═"
 		_presentation_put "$((diag_top - 1))" "$((main_width + 1))" 1 "╩"
-		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" 9 1 "$cols"
+		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" "$diag_height" 1 "$cols"
 	fi
 
 	_presentation_rule "$((footer_top - 1))" 1 "$cols" "═"
-	local bar_width=$((cols - 12))
+	local bar_width=$((cols - _PRES_PROGRESS_LABEL_WIDTH))
 	local filled=$((bar_width * _PRES_PROGRESS / 100))
 	local bar=""
 	((filled > 0)) && printf -v bar '%*s' "$filled" '' && bar="${bar// /█}"
@@ -182,17 +189,17 @@ _presentation_render_stream_panel() {
 	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
 	local header_height=${#_PRES_HEADER_LINES[@]}
 	local body_top=$((header_height + 2))
-	local footer_top=$((rows - 1))
+	local footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
 	local body_bottom=$((footer_top - 2))
 	local body_height=$((body_bottom - body_top + 1))
-	local side_width=$((cols * 35 / 100))
+	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / 100))
 	local main_width=$((cols - side_width - 1))
-	local side_left=$((main_width + 2))
-	local diag_height=9
-	local main_height=$((body_height - diag_height - 1))
-	local diag_top=$((body_top + main_height + 1))
+	local side_left=$((main_width + _PRES_PANEL_GAP + 1))
+	local diag_height=$_PRES_DIAG_HEIGHT
+	local main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+	local diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
 	if [[ "$panel" == diagnostics ]]; then
-		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" 9 1 "$cols"
+		_presentation_render_panel _PRES_DIAG_LINES "$diag_top" "$diag_height" 1 "$cols"
 	else
 		_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
 	fi
@@ -209,9 +216,9 @@ _presentation_stream() {
 		fi
 		if [[ "$panel" == diagnostics ]]; then
 			_PRES_DIAG_ENABLED=true
-			_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$line"
+			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 		else
-			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$line"
+			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / 100) - 1))" "$line"
 		fi
 		_presentation_render_stream_panel "$panel"
 	done
@@ -273,7 +280,7 @@ presentation_write() {
 			;;
 		main)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$message"
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / 100) - 1))" "$message"
 				_presentation_redraw
 			else
 				printf '%s\n' "$message"
@@ -281,7 +288,7 @@ presentation_write() {
 			;;
 		diagnostics)
 			if [[ "$_PRES_ACTIVE" == true && "$_PRES_DIAG_ENABLED" == true ]]; then
-				_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$message"
+				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$message"
 				_presentation_redraw
 			elif [[ "$_PRES_ACTIVE" != true ]]; then
 				printf '%s\n' "$message" >&2
@@ -301,7 +308,7 @@ presentation_side() {
 	_PRES_SIDE_VALUES["$key"]="$value"
 	_PRES_SIDE_LINES=()
 	for field in "${!_PRES_SIDE_VALUES[@]}"; do
-		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$((_PRES_COLS * 35 / 100))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$((${#field} + 2))"
+		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$((_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / 100))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$((${#field} + 2))"
 	done
 	_presentation_redraw
 }
@@ -360,12 +367,12 @@ presentation_close() {
 		_PRES_DIAG_LINES=()
 		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
 			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$line"
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / 100) - 1))" "$line"
 			done < "$_PRES_MAIN_TRANSCRIPT"
 		fi
 		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
 			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$line"
+				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 			done < "$_PRES_DIAG_TRANSCRIPT"
 		fi
 		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
