@@ -529,7 +529,7 @@ presentation_prompt() {
     mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
     _PRES_STATUS_ACTIVE=false
   else
-    printf '%s\\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT"
+    printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT"
   fi
   _presentation_redraw force
 
