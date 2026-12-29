@@ -70,19 +70,19 @@ fatal_status=0
 cat "$tmp/emerg.out"
 grep -Fq -- "$EMG" "$tmp/emerg.out" || fail "msg_emerg did not use EMG"
 [[ "$fatal_status" -eq 23 ]] || fail "msg_emerg exit status: expected 23, got $fatal_status"
-assert_log "[EMERG] unrecoverable operation failure"
+assert_log "[EMERG] [FATAL] unrecoverable operation failure"
 
 printf '\nALERT\n'
 alert_output="$(msg_alert "immediate attention required" 2>&1)"
 printf '%s\n' "$alert_output"
 [[ "$alert_output" == *"$ALT"* ]] || fail "msg_alert did not use ALT"
-assert_log "[ALERT] immediate attention required"
+assert_log "[ALERT] [ALERT] immediate attention required"
 
 printf '\nCRITICAL\n'
 crit_output="$(msg_crit "critical condition" 2>&1)"
 printf '%s\n' "$crit_output"
 [[ "$crit_output" == *"$CRT"* ]] || fail "msg_crit did not use CRT"
-assert_log "[CRITICAL] critical condition"
+assert_log "[CRITICAL] [CRIT] critical condition"
 
 printf '\nERROR\n'
 _MSG_BLOCKS=("error step")
