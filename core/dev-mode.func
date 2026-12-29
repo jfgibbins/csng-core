@@ -79,17 +79,17 @@ _csng_print_mode_context() {
 dev_mode_context() {
 	_csng_print_mode_context dev "${dev_mode:-}"
 	{
-		printf '\\nUpstream CS dev_mode compatibility\\n'
-		printf '  %-14s %s\\n' "net" "Implemented — fetch diagnostics"
-		printf '  %-14s %s\\n' "timing" "Implemented — elapsed-time instrumentation"
-		printf '  %-14s %s\\n' "trace" "Implemented — Bash xtrace"
-		printf '  %-14s %s\\n' "pause" "Implemented — pause after message steps"
-		printf '  %-14s %s\\n' "keep" "Not currently implemented"
-		printf '  %-14s %s\\n' "breakpoint" "Not currently implemented"
-		printf '  %-14s %s\\n' "motd" "Not currently implemented"
-		printf '  %-14s %s\\n' "logs" "Replaced by CSNG run logging (log_msg / _CS_RUN_LOG)"
-		printf '  %-14s %s\\n' "verbose" "Replaced by var_verbose / VERBOSE"
-		printf '  %-14s %s\\n' "ask/menu" "Not currently implemented"
+		printf '\nUpstream CS dev_mode compatibility\n'
+		printf '  %-14s %s\n' "net" "Implemented — fetch diagnostics"
+		printf '  %-14s %s\n' "timing" "Implemented — elapsed-time instrumentation"
+		printf '  %-14s %s\n' "trace" "Implemented — Bash xtrace"
+		printf '  %-14s %s\n' "pause" "Implemented — pause after message steps"
+		printf '  %-14s %s\n' "keep" "Not currently implemented"
+		printf '  %-14s %s\n' "breakpoint" "Not currently implemented"
+		printf '  %-14s %s\n' "motd" "Not currently implemented"
+		printf '  %-14s %s\n' "logs" "Replaced by standard per-run logging (log_msg / _CS_RUN_LOG); not persistent /var/log logging"
+		printf '  %-14s %s\n' "verbose" "Replaced by var_verbose / VERBOSE"
+		printf '  %-14s %s\n' "ask/menu" "Not currently implemented"
 	} >&2
 }
 
