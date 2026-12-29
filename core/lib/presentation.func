@@ -479,7 +479,7 @@ presentation_status_stop() {
 
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
 presentation_prompt() {
-  local prompt="$*" rows="$_PRES_ROWS" cols="$_PRES_COLS"
+  local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
   local header_height body_top footer_top body_bottom body_height main_height
   local count start row col main_width diag_height=0 last_line
 
