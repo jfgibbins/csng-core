@@ -73,15 +73,20 @@ grep -Fq -- "$EMG" "$tmp/emerg.out" || fail "msg_emerg did not use EMG"
 assert_log "[EMERG] [FATAL] unrecoverable operation failure"
 
 printf '\nALERT\n'
-alert_output="$(msg_alert "immediate attention required" 2>&1)"
-printf '%s\n' "$alert_output"
-[[ "$alert_output" == *"$ALT"* ]] || fail "msg_alert did not use ALT"
+CS_ERROR_MSG=""
+_EH_REPORTING=""
+msg_alert "immediate attention required" > "$tmp/alert.out" 2>&1
+cat "$tmp/alert.out"
+grep -Fq -- "$ALT" "$tmp/alert.out" || fail "msg_alert did not use ALT"
+[[ "$CS_ERROR_MSG" == "immediate attention required" ]] || fail "msg_alert did not set CS_ERROR_MSG"
 assert_log "[ALERT] [ALERT] immediate attention required"
 
 printf '\nCRITICAL\n'
-crit_output="$(msg_crit "critical condition" 2>&1)"
-printf '%s\n' "$crit_output"
-[[ "$crit_output" == *"$CRT"* ]] || fail "msg_crit did not use CRT"
+CS_ERROR_MSG=""
+msg_crit "critical condition" > "$tmp/crit.out" 2>&1
+cat "$tmp/crit.out"
+grep -Fq -- "$CRT" "$tmp/crit.out" || fail "msg_crit did not use CRT"
+[[ "$CS_ERROR_MSG" == "critical condition" ]] || fail "msg_crit did not set CS_ERROR_MSG"
 assert_log "[CRITICAL] [CRIT] critical condition"
 
 printf '\nERROR\n'
