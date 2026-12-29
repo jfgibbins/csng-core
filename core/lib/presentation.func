@@ -224,11 +224,13 @@ _presentation_stream() {
 	done
 }
 
-# Args: application name, description, minimum split-layout width (default 100).
+# Args: required application name, optional description, minimum split-layout width (default 100).
 # Returns 0 when split layout is active; returns 1 for sequential fallback.
 presentation_init() {
-	_PRES_APP_NAME="${1:-${APP_BANNER:-${APP:-${NSAPP:-CSNG}}}}"
-	_PRES_DESCRIPTION="${2:-${var_description:-}}"
+	local app_name="${1:-}"
+	[[ -n "$app_name" ]] || return 2
+	_PRES_APP_NAME="$app_name"
+	_PRES_DESCRIPTION="${2:-}"
 	_PRES_APP_LINES=()
 	if command -v figlet > /dev/null 2>&1; then
 		mapfile -t _PRES_APP_LINES < <(figlet "$_PRES_APP_NAME")
