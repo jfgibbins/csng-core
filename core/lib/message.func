@@ -320,6 +320,7 @@ msg_notice() {
 # Display an input prompt in the main presentation panel when active.
 _msg_input_prompt() {
 	local prompt="$1" formatted_prompt
+	stop_spinner
 	if [[ "${2:-}" == password ]]; then
 		formatted_prompt="${VERIFYPW}${INF}${prompt}${CL}"
 	else
@@ -345,7 +346,11 @@ _msg_input_complete() {
 msg_input() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value
 	_msg_input_prompt "$prompt"
-	IFS= read -r value < /dev/tty || return $?
+	IFS= read -r value < /dev/tty || {
+		local status=$?
+		declare -F presentation_prompt_cancel > /dev/null && presentation_prompt_cancel
+		return "$status"
+	}
 	printf -v "$variable" '%s' "$value"
 	_msg_input_complete "$value"
 }
@@ -361,7 +366,10 @@ msg_password() {
 	status=$?
 	stty "$tty_settings" < /dev/tty || return $?
 	printf '\n' > /dev/tty
-	((status == 0)) || return "$status"
+	if ((status != 0)); then
+		declare -F presentation_prompt_cancel > /dev/null && presentation_prompt_cancel
+		return "$status"
+	fi
 	printf -v "$variable" '%s' "$value"
 	_msg_input_complete ""
 }
