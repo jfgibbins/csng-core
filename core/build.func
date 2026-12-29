@@ -32,7 +32,7 @@ _CSNG_ENGINE_MODULES=(
 	core/api/sysinfo.func
 	core/api/telemetry.func
 	core/core.func
-	core/error_handler.func
+	core/dev/error_handler.func
 	core/dev/dev-mode.func
 	core/dev/debug-mode.func
 	core/dev/debug-trap.func
