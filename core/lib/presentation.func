@@ -97,8 +97,8 @@ _presentation_redraw() {
 	local description_col=$((cols - description_length + 1))
 	(( description_col < side_left )) && description_col=$side_left
 	local description_width=$((cols - description_col + 1))
-	local header_height=5 footer_height=2 diag_height=0
-	local body_top=$((header_height + 1))
+	local header_height=${#_PRES_APP_LINES[@]} footer_height=2 diag_height=0
+	local body_top=$((header_height + 2))
 	local footer_top=$((rows - footer_height + 1))
 	local body_bottom=$((footer_top - 2))
 	local body_height=$((body_bottom - body_top + 1))
@@ -112,11 +112,11 @@ _presentation_redraw() {
 	(( main_height >= 4 )) || return 0
 
 	local banner_row
-	for ((banner_row=0; banner_row<4; banner_row++)); do
+	for ((banner_row=0; banner_row<header_height; banner_row++)); do
 		_presentation_put "$((banner_row + 1))" 1 "$main_width" "${_PRES_APP_LINES[banner_row]:-}"
 	done
 	_presentation_put 2 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
-	_presentation_rule 5 1 "$cols" "-"
+	_presentation_rule "$((header_height + 1))" 1 "$cols" "-"
 
 	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
 	for ((row=body_top; row<body_top+main_height; row++)); do
@@ -148,7 +148,10 @@ presentation_init() {
 	_PRES_APP_NAME="${1:-${APP_BANNER:-${APP:-${NSAPP:-CSNG}}}}"
 	_PRES_DESCRIPTION="${2:-${var_description:-}}"
 	_PRES_APP_LINES=()
-	mapfile -t _PRES_APP_LINES < <(printf '%s\n' "$_PRES_APP_NAME")
+	if command -v figlet >/dev/null 2>&1; then
+		mapfile -t _PRES_APP_LINES < <(figlet "$_PRES_APP_NAME")
+	fi
+	((${#_PRES_APP_LINES[@]} > 0)) || mapfile -t _PRES_APP_LINES < <(printf '%s\n' "$_PRES_APP_NAME")
 	_PRES_MIN_WIDTH="${3:-100}"
 	[[ "$_PRES_MIN_WIDTH" =~ ^[0-9]+$ ]] || _PRES_MIN_WIDTH=100
 
