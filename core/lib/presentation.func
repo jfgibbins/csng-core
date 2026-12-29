@@ -181,6 +181,16 @@ _presentation_redraw() {
 			_presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$main_width" "$line"
 		done < "$_PRES_MAIN_TRANSCRIPT"
 	fi
+
+	# Restore diagnostics from their shared transcript before every redraw.
+	# The stderr stream reader owns a separate process and its array changes
+	# are not visible to this shell or the stdout reader.
+	_PRES_DIAG_LINES=()
+	if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
+		while IFS= read -r line || [[ -n "$line" ]]; do
+			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$cols" "$line"
+		done < "$_PRES_DIAG_TRANSCRIPT"
+	fi
 	local side_left=$((main_width + _PRES_PANEL_GAP + _PRES_BORDER_WIDTH))
 	local header_height=${#_PRES_HEADER_LINES[@]} footer_height=$_PRES_FOOTER_HEIGHT diag_height=0
 	local body_top=$((header_height + _PRES_HEADER_OFFSET))
