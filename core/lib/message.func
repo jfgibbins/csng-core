@@ -270,10 +270,9 @@ msg_input() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value
 
 	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_write > /dev/null; then
-		presentation_write main "$prompt"
-		printf '\033[?25h' > /dev/tty
+		presentation_prompt "$prompt"
 	else
-		printf '%s\n' "$prompt"
+		printf '%s' "$prompt"
 	fi
 
 	IFS= read -r value < /dev/tty || return $?
