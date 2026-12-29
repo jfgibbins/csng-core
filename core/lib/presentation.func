@@ -426,7 +426,7 @@ presentation_write() {
 _presentation_status_write() {
 	local value="$1" temp="${_PRES_MAIN_TRANSCRIPT}.status"
 	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 1
-	{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$value"; } > "$temp" || return 1
+	{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$value"; } > "$temp" || return 1
 	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT"
 	_presentation_redraw
 }
@@ -448,7 +448,7 @@ presentation_status_start() {
 	local timing_prefix="$1" info_color="$2" message="$3" reset="$4" line
 	presentation_status_stop
 	printf -v line '%b%s%b%s%b' "$timing_prefix" "${TAB}⠋${TAB}" "$info_color" "$message" "$reset"
-	printf '%s\\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+	printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
 	_PRES_STATUS_ACTIVE=true
 	_presentation_redraw
 	_presentation_status_spin "$timing_prefix" "$info_color" "$message" "$reset" &
