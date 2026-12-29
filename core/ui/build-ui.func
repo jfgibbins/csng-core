@@ -24,11 +24,11 @@ _CSNG_LOADED_MODULES+=(core/core.func)
 _csng_source_repo_file core core/dev/error_handler.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev/error_handler.func)
 # Implemented with custom CSNG source file - Partial implementation
-_csng_source_repo_file core core/dev-mode.func || return $?
-_CSNG_LOADED_MODULES+=(core/dev-mode.func)
+_csng_source_repo_file core core/dev/dev-mode.func || return $?
+_CSNG_LOADED_MODULES+=(core/dev/dev-mode.func)
 # Implemented with custom CSNG source file
-_csng_source_repo_file core core/debug-trap.func || return $?
-_CSNG_LOADED_MODULES+=(core/debug-trap.func)
+_csng_source_repo_file core core/dev/debug-trap.func || return $?
+_CSNG_LOADED_MODULES+=(core/dev/debug-trap.func)
 # Placeholder only
 _csng_source_repo_file core core/api/api.func || return $?
 _CSNG_LOADED_MODULES+=(core/api/api.func)
