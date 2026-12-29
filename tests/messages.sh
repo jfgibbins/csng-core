@@ -80,7 +80,7 @@ info_timing_output="$(<"$tmp/info.stdout")"
 unset _CSNG_TIMING_PREFIX
 _MSG_BLOCKS=()
 msg_warn "stdout severity routing check" > "$tmp/severity.stdout" 2> "$tmp/severity.stderr"
-grep -Fq -- "stdout severity routing check" "$tmp/severity.stdout" || fail "severity message was not written to stdout"
+grep -Fq -- "[WARN] stdout severity routing check" "$tmp/severity.stdout" || fail "msg_warn did not print its [WARN] label to stdout"
 [[ ! -s "$tmp/severity.stderr" ]] || fail "severity message was written to stderr"
 
 printf '\nSyslog severity messages (highest to lowest)\n'
@@ -99,6 +99,7 @@ _EH_REPORTING=""
 msg_alert "immediate attention required" > "$tmp/alert.out" 2>&1
 cat "$tmp/alert.out"
 grep -Fq -- "$ALT" "$tmp/alert.out" || fail "msg_alert did not use ALT"
+grep -Fq -- "[ALERT] immediate attention required" "$tmp/alert.out" || fail "msg_alert did not print its [ALERT] label"
 [[ "$CS_ERROR_MSG" == "immediate attention required" ]] || fail "msg_alert did not set CS_ERROR_MSG"
 assert_log "[ALERT] [ALERT] immediate attention required"
 
@@ -107,20 +108,23 @@ CS_ERROR_MSG=""
 msg_crit "critical condition" > "$tmp/crit.out" 2>&1
 cat "$tmp/crit.out"
 grep -Fq -- "$CRT" "$tmp/crit.out" || fail "msg_crit did not use CRT"
+grep -Fq -- "[CRITICAL] critical condition" "$tmp/crit.out" || fail "msg_crit did not print its [CRITICAL] label"
 [[ "$CS_ERROR_MSG" == "critical condition" ]] || fail "msg_crit did not set CS_ERROR_MSG"
 assert_log "[CRITICAL] [CRIT] critical condition"
 
 printf '\nERROR\n'
 CS_ERROR_MSG=""
 _MSG_BLOCKS=("error step")
-msg_error "operation failed; execution may continue"
+msg_error "operation failed; execution may continue" > "$tmp/error.out"
+grep -Fq -- "[ERROR] operation failed; execution may continue" "$tmp/error.out" || fail "msg_error did not print its [ERROR] label"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
 [[ "$CS_ERROR_MSG" == "operation failed; execution may continue" ]] || fail "msg_error did not set CS_ERROR_MSG"
 assert_log "[ERROR] operation failed; execution may continue"
 
 printf '\nWARN\n'
 _MSG_BLOCKS=("warning step")
-msg_warn "optional operation was skipped"
+msg_warn "optional operation was skipped" > "$tmp/warn.out"
+grep -Fq -- "[WARN] optional operation was skipped" "$tmp/warn.out" || fail "msg_warn did not print its [WARN] label"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_warn did not clear the active message block"
 assert_log "[WARN] optional operation was skipped"
 
@@ -128,6 +132,7 @@ printf '\nNOTICE\n'
 notice_output="$(msg_notice "significant event" 2>&1)"
 printf '%s\n' "$notice_output"
 [[ "$notice_output" == *"$NTC"* ]] || fail "msg_notice did not use NTC"
+[[ "$notice_output" == *"[NOTICE] significant event"* ]] || fail "msg_notice did not print its [NOTICE] label"
 assert_log "[NOTICE] significant event"
 
 printf '\nINFO\n'
