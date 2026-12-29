@@ -121,6 +121,7 @@ _presentation_redraw() {
 	done
 	_presentation_put 2 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
 	_presentation_rule "$((header_height + 1))" 1 "$cols" "─"
+	_presentation_put "$((header_height + 1))" "$((main_width + 1))" 1 "┬"
 
 	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
 	for ((row=body_top; row<body_top+main_height; row++)); do
@@ -130,6 +131,7 @@ _presentation_redraw() {
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		_presentation_rule "$((diag_top - 1))" 1 "$cols" "─"
+		_presentation_put "$((diag_top - 1))" "$((main_width + 1))" 1 "┴"
 		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
 		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
 	fi
