@@ -16,7 +16,7 @@ color() {
 	printf -v BL '\033[36m'    # Cyan
 	printf -v RD '\033[01;31m' # Bold red
 	printf -v MAG '\033[1;35m' # Bold bright magenta
-	printf -v BRED '\033[1;31m' # Bold bright red
+	printf -v RDB '\033[1;31m' # Bold bright red
 	printf -v ORG '\033[38;5;208m' # Orange
 	printf -v BGN '\033[4;92m' # Underlined bright green
 	printf -v GN '\033[1;92m'  # Bold bright green
@@ -25,7 +25,7 @@ color() {
 
 	# Syslog severity colors (emergency through debug).
 	printf -v EMG '%s' "$MAG"  # Emergency
-	printf -v ALT '%s' "$BRED" # Alert
+	printf -v ALT '%s' "$RDB" # Alert
 	printf -v CRT '%s' "$ORG"  # Critical
 	printf -v ERR '%s' "$RD"   # Error
 	printf -v WARN '%s' "$YWB" # Warning
