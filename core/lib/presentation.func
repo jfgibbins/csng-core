@@ -241,16 +241,31 @@ _presentation_redraw() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_render_stream_panel() {
-	local panel="$1" previous_count="$2" appended_lines="$3"
+	local panel="$1" line
 	local rows="$_PRES_ROWS"
 	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
 	fi
-	# Reader processes do not share shell variables. The diagnostics transcript
-	# is shared, so use it as the source of truth for the split layout.
-	if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
+	# Stream readers run in separate processes, so their arrays become stale
+	# whenever the main shell or the other reader updates a transcript. Reload
+	# the selected panel from its transcript before calculating its visible tail.
+	if [[ "$panel" == diagnostics ]]; then
+		[[ "$_PRES_DIAG_ENABLED" == true || -s "$_PRES_DIAG_TRANSCRIPT" ]] || return 0
 		_PRES_DIAG_ENABLED=true
+		_PRES_DIAG_LINES=()
+		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
+			done < "$_PRES_DIAG_TRANSCRIPT"
+		fi
+	else
+		_PRES_MAIN_LINES=()
+		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
+			done < "$_PRES_MAIN_TRANSCRIPT"
+		fi
 	fi
 
 	local header_height=${#_PRES_HEADER_LINES[@]}
@@ -261,7 +276,7 @@ _presentation_render_stream_panel() {
 	local diag_height=0 main_height="$body_height" diag_top=0
 	local side_width=$((_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((_PRES_COLS - side_width - _PRES_BORDER_WIDTH))
-	local top height width count
+	local top height width
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
 		diag_height=$_PRES_DIAG_HEIGHT
@@ -269,40 +284,23 @@ _presentation_render_stream_panel() {
 		diag_top=$((body_top + main_height + _PRES_PANEL_GAP))
 	fi
 	if [[ "$panel" == diagnostics ]]; then
-		[[ "$_PRES_DIAG_ENABLED" == true ]] || return 0
 		top="$diag_top"
 		height="$diag_height"
 		width="$_PRES_COLS"
-		count="${#_PRES_DIAG_LINES[@]}"
+		_PRES_DIAG_ENABLED=true
 	else
 		top="$body_top"
 		height="$main_height"
 		width="$main_width"
-		count="${#_PRES_MAIN_LINES[@]}"
 	fi
 	((height > 0 && width > 0)) || return 0
 
-	if ((previous_count < height && count <= height)); then
-		local i
-		for ((i = previous_count; i < count; i++)); do
-			if [[ "$panel" == diagnostics ]]; then
-				_presentation_put "$((top + i))" 1 "$width" "${_PRES_DIAG_LINES[i]}"
-			else
-				_presentation_put "$((top + i))" 1 "$width" "${_PRES_MAIN_LINES[i]}"
-			fi
-		done
-	elif ((appended_lines > 0 && appended_lines < height)); then
-		if [[ "$panel" == diagnostics ]]; then
-			_presentation_render_panel_tail _PRES_DIAG_LINES "$top" "$height" 1 "$width" "$appended_lines"
-		else
-			_presentation_render_panel_tail _PRES_MAIN_LINES "$top" "$height" 1 "$width" "$appended_lines"
-		fi
+	# Always render the current rolling tail. Incremental offsets based on a
+	# reader's private array can jump to stale rows after concurrent writes.
+	if [[ "$panel" == diagnostics ]]; then
+		_presentation_render_panel _PRES_DIAG_LINES "$top" "$height" 1 "$width"
 	else
-		if [[ "$panel" == diagnostics ]]; then
-			_presentation_render_panel _PRES_DIAG_LINES "$top" "$height" 1 "$width"
-		else
-			_presentation_render_panel _PRES_MAIN_LINES "$top" "$height" 1 "$width"
-		fi
+		_presentation_render_panel _PRES_MAIN_LINES "$top" "$height" 1 "$width"
 	fi
 }
 
