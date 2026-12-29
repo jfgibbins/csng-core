@@ -356,7 +356,7 @@ msg_password() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status
 	tty_settings="$(stty -g < /dev/tty)" || return $?
 	stty -echo < /dev/tty || return $?
-	_msg_input_prompt "$prompt"
+	_msg_input_prompt "$prompt" password
 	IFS= read -r value < /dev/tty
 	status=$?
 	stty "$tty_settings" < /dev/tty || return $?
