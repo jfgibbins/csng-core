@@ -257,7 +257,7 @@ presentation_init() {
 	trap 'presentation_close' EXIT
 }
 
-# Args: main|diagnostics, followed by the text to append.
+# Args: header|main|diagnostics, followed by the text to append.
 presentation_write() {
 	local panel="${1:-main}"
 	shift || true
