@@ -53,6 +53,13 @@ maxkeys_check() {
 }
 
 # ==============================================================================
+# 4. Initialize terminal presentation
+# ==============================================================================
+
+# Select split presentation or retain sequential terminal output.
+presentation_init || true
+
+# ==============================================================================
 # 3. Source validation, defaults, advanced UI, and menu modules
 # ==============================================================================
 
