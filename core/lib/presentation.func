@@ -23,7 +23,8 @@ _PRES_PROGRESS_LABEL=""
 _PRES_APP_NAME=""
 _PRES_DESCRIPTION=""
 _PRES_MIN_WIDTH=100
-_PRES_TRANSCRIPT=""
+_PRES_MAIN_TRANSCRIPT=""
+_PRES_DIAG_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
 
@@ -172,8 +173,12 @@ _presentation_render_stream_panel() {
 _presentation_stream() {
 	local panel="$1" line
 	while IFS= read -r line || [[ -n "$line" ]]; do
-		# Keep a combined transcript so completed output survives the split UI.
-		printf '%s\n' "$line" >> "$_PRES_TRANSCRIPT"
+		# Preserve each stream separately for the completed presentation.
+		if [[ "$panel" == diagnostics ]]; then
+			printf '%s\n' "$line" >> "$_PRES_DIAG_TRANSCRIPT"
+		else
+			printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+		fi
 		if [[ "$panel" == diagnostics ]]; then
 			_PRES_DIAG_ENABLED=true
 			_presentation_append _PRES_DIAG_LINES 8 "$line"
@@ -204,12 +209,18 @@ presentation_init() {
 	_PRES_PROGRESS=0
 	_PRES_PROGRESS_LABEL=""
 	_PRES_DIAG_ENABLED=true
-	_PRES_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation.XXXXXX")" || return 1
+	_PRES_MAIN_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-main.XXXXXX")" || return 1
+	_PRES_DIAG_TRANSCRIPT="$(mktemp "${TMPDIR:-/tmp}/csng-presentation-diag.XXXXXX")" || {
+		rm -f "$_PRES_MAIN_TRANSCRIPT"
+		_PRES_MAIN_TRANSCRIPT=""
+		return 1
+	}
 
 	_presentation_layout
 	[[ "$_PRES_ACTIVE" == true ]] || {
-		rm -f "$_PRES_TRANSCRIPT"
-		_PRES_TRANSCRIPT=""
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
+		_PRES_MAIN_TRANSCRIPT=""
+		_PRES_DIAG_TRANSCRIPT=""
 		return 1
 	}
 	_presentation_redraw
@@ -309,13 +320,16 @@ presentation_close() {
 		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2>/dev/null || true
 		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2>/dev/null || true
 
-		# Keep the split presentation visible, replacing the live buffer with
-		# the completed transcript so the final result remains on screen.
-		if [[ -n "$_PRES_TRANSCRIPT" && -f "$_PRES_TRANSCRIPT" ]]; then
-			mapfile -t _PRES_MAIN_LINES < <(tail -n "$((_PRES_ROWS - 14))" "$_PRES_TRANSCRIPT")
-			rm -f "$_PRES_TRANSCRIPT"
+		# Keep stdout in the main panel and stderr in diagnostics.
+		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
+			mapfile -t _PRES_MAIN_LINES < <(tail -n "$((_PRES_ROWS - 24))" "$_PRES_MAIN_TRANSCRIPT")
 		fi
-		_PRES_TRANSCRIPT=""
+		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
+			mapfile -t _PRES_DIAG_LINES < <(tail -n 8 "$_PRES_DIAG_TRANSCRIPT")
+		fi
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT"
+		_PRES_MAIN_TRANSCRIPT=""
+		_PRES_DIAG_TRANSCRIPT=""
 		_presentation_redraw
 		printf '\033[?25h\033[%d;1H' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
