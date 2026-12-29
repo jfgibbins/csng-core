@@ -445,9 +445,12 @@ _presentation_status_spin() {
 
 # Start an animated status in the current main-panel transcript row.
 presentation_status_start() {
-	local timing_prefix="$1" info_color="$2" message="$3" reset="$4"
+	local timing_prefix="$1" info_color="$2" message="$3" reset="$4" line
 	presentation_status_stop
+	printf -v line '%b%s%b%s%b' "$timing_prefix" "${TAB}⠋${TAB}" "$info_color" "$message" "$reset"
+	printf '%s\\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
 	_PRES_STATUS_ACTIVE=true
+	_presentation_redraw
 	_presentation_status_spin "$timing_prefix" "$info_color" "$message" "$reset" &
 	_PRES_STATUS_PID=$!
 }
