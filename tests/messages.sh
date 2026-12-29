@@ -35,7 +35,7 @@ if command -v script > /dev/null 2>&1; then
 	printf 'pause=done\n'
 	EOF
 	{ printf 'visible response\n'; sleep 0.2; printf 'secret response\n'; sleep 0.2; printf 'x'; } |
-		CORE_ROOT="$CORE_ROOT" script -qec "bash '$tmp/input-test.sh'" /dev/null > "$tmp/input.pty" 2>&1 ||
+		CORE_ROOT="$CORE_ROOT" script --echo=never -qec "bash '$tmp/input-test.sh'" /dev/null > "$tmp/input.pty" 2>&1 ||
 		fail "interactive input smoke test failed"
 	grep -Fq -- "Input: " "$tmp/input.pty" || fail "msg_input did not display its prompt"
 	grep -Fq -- "input=visible response" "$tmp/input.pty" || { cat -v "$tmp/input.pty" >&2; fail "msg_input did not return the entered value"; }
