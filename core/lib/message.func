@@ -270,9 +270,17 @@ msg_emerg() {
 	exit "$rc"
 }
 
-msg_alert() { _msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $*"; }
+msg_alert() {
+	local msg="$*"
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+	_msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $msg"
+}
 
-msg_crit() { _msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "[CRIT] $*"; }
+msg_crit() {
+	local msg="$*"
+	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
+	_msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "[CRIT] $msg"
+}
 
 msg_error() {
 	local msg="$1" level="${2:-ERROR}"
