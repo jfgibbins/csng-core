@@ -138,7 +138,7 @@ _msg_print() {
 	prefix="${_CSNG_TIMING_PREFIX:-}$prefix"
 	unset _CSNG_TIMING_PREFIX
 	[[ "${_PRES_ACTIVE:-false}" == true ]] && line_prefix=""
-	printf '%b%s%b%s%b\\n' "$line_prefix" "$prefix" "$color_code" "$message" "${CL:-}$suffix"
+	printf '%b%s%b%s%b\n' "$line_prefix" "$prefix" "$color_code" "$message" "${CL:-}$suffix"
 }
 
 get_active_logfile() {
