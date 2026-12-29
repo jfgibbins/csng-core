@@ -23,7 +23,8 @@ declare -gA _CSNG_PREFETCH_ROOTS=()
 _CSNG_CURL_RETRY=(--retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10)
 
 _CSNG_ENGINE_MODULES=(
-	core/shared/msg.func
+	core/lib/message.fun
+	core/presentation.func
 	core/lib/tools.func
 	core/api/api.func
 	core/api/exitcodes.func
