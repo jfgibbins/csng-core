@@ -169,6 +169,7 @@ assert_log "[INFO] operation started"
 printf '\nDEBUG (INFO step remains active and resumes afterward)\n'
 msg_debug network "diagnostic detail" > "$tmp/debug.out" 2>&1
 cat "$tmp/debug.out"
+grep -Fq -- "$DBG" "$tmp/debug.out" || fail "msg_debug did not use DBG"
 grep -Fq -- "[DEBUG][network] diagnostic detail" "$tmp/debug.out" || fail "msg_debug output was not displayed"
 grep -Fq -- "⏳" "$tmp/debug.out" || fail "msg_debug did not resume the active INFO spinner"
 grep -Fq -- "operation started" "$tmp/debug.out" || fail "resumed INFO spinner did not retain its original message"
