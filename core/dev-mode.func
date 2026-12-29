@@ -9,11 +9,11 @@ _CSNG_DEV_MODE_LOADED=1
 
 # net is consumed directly by build.func during the pre-module fetch phase.
 # All other modes are parsed once the engine modules have loaded.
-_CSNG_DEV_MODE_FLAGS=(keep net timing trace)
+_CSNG_DEV_MODE_FLAGS=(net timing trace pause)
 
 parse_dev_mode() {
 	local mode flag
-	local -a modes=() active=()
+	local -a modes=()
 
 	for flag in "${_CSNG_DEV_MODE_FLAGS[@]}"; do
 		export "DEV_MODE_${flag^^}=false"
@@ -24,18 +24,19 @@ parse_dev_mode() {
 
 	for mode in "${modes[@]}"; do
 		mode="${mode//[[:space:]]/}"
+		mode="${mode,,}"
 		[[ -n "$mode" ]] || continue
 		if [[ " ${_CSNG_DEV_MODE_FLAGS[*]} " == *" $mode "* ]]; then
 			export "DEV_MODE_${mode^^}=true"
-			active+=("$mode")
 		else
-			msg_warn "Unknown dev_mode '$mode' — known modes: ${_CSNG_DEV_MODE_FLAGS[*]}"
+			case "$mode" in
+				keep|breakpoint|motd|logs|verbose|ask|menu) ;;
+				*) msg_warn "Unknown dev_mode '$mode' — known modes: net timing trace pause" ;;
+			esac
 		fi
 	done
 
-	if ((${#active[@]} > 0)); then
-		dev_mode_context
-	fi
+	dev_mode_context
 	return 0
 }
 
@@ -77,6 +78,19 @@ _csng_print_mode_context() {
 # Print context when at least one developer mode is active.
 dev_mode_context() {
 	_csng_print_mode_context dev "${dev_mode:-}"
+	{
+		printf '\\nUpstream CS dev_mode compatibility\\n'
+		printf '  %-14s %s\\n' "net" "Implemented — fetch diagnostics"
+		printf '  %-14s %s\\n' "timing" "Implemented — elapsed-time instrumentation"
+		printf '  %-14s %s\\n' "trace" "Implemented — Bash xtrace"
+		printf '  %-14s %s\\n' "pause" "Implemented — pause after message steps"
+		printf '  %-14s %s\\n' "keep" "Not currently implemented"
+		printf '  %-14s %s\\n' "breakpoint" "Not currently implemented"
+		printf '  %-14s %s\\n' "motd" "Not currently implemented"
+		printf '  %-14s %s\\n' "logs" "Replaced by CSNG run logging (log_msg / _CS_RUN_LOG)"
+		printf '  %-14s %s\\n' "verbose" "Replaced by var_verbose / VERBOSE"
+		printf '  %-14s %s\\n' "ask/menu" "Not currently implemented"
+	} >&2
 }
 
 # Print context when at least one debug section is active.
