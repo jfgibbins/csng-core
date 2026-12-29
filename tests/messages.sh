@@ -90,6 +90,7 @@ grep -Fq -- "$CRT" "$tmp/crit.out" || fail "msg_crit did not use CRT"
 assert_log "[CRITICAL] [CRIT] critical condition"
 
 printf '\nERROR\n'
+CS_ERROR_MSG=""
 _MSG_BLOCKS=("error step")
 msg_error "operation failed; execution may continue"
 [[ ${#_MSG_BLOCKS[@]} -eq 0 ]] || fail "msg_error did not clear the active message block"
