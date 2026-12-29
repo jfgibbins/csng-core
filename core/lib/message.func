@@ -365,14 +365,9 @@ msg_pause() {
 	local prompt="${1:-Press any key to continue...}" key
 	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_stop > /dev/null; then
 		presentation_status_stop
-		if declare -F presentation_prompt > /dev/null; then
-			presentation_prompt "$prompt" replace-status
-		else
-			_msg_input_prompt "$prompt"
-		fi
-	else
-		_msg_input_prompt "$prompt"
+		_PRES_STATUS_ACTIVE=false
 	fi
+	_msg_input_prompt "$prompt"
 	IFS= read -r -s -n 1 key < /dev/tty || return $?
 	printf '\n' > /dev/tty
 	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_refresh > /dev/null; then
