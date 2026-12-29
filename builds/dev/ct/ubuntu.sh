@@ -65,4 +65,14 @@ description
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 
-msg_input "Press Enter to continue..."
+msg_info "Presentation test: waiting for text input"
+msg_input "Input: " input_value
+msg_ok "Presentation test: text input received"
+
+msg_info "Presentation test: waiting for password input"
+msg_password "Password: " password_value
+msg_ok "Presentation test: password input received"
+
+msg_info "Presentation test: waiting for pause"
+msg_pause
+msg_ok "Presentation test: pause completed"
