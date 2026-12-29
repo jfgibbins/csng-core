@@ -43,9 +43,9 @@ color() {
 # Keep spinner colors separate from the message severity palette.
 # This mirrors the original CS terminal definitions.
 color_spinner() {
-	printf -v CS_YW '\\033[33m'
-	printf -v CS_YWB '\\033[93m'
-	printf -v CS_CL '\\033[m'
+	printf -v CS_YW '\033[33m'
+	printf -v CS_YWB '\033[93m'
+	printf -v CS_CL '\033[m'
 }
 icons() {
 	CM="${TAB}✔️${TAB}"
@@ -507,8 +507,8 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	if [[ "\${_PRES_ACTIVE:-false}" == true && "\${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
-		presentation_status_complete "\${CM}\${GN}\${msg}\${CL}"
+	if [[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		presentation_status_complete "${CM}${GN}${msg}${CL}"
 	else
 		_msg_print "$CM" "$msg" "$GN"
 	fi
@@ -2509,8 +2509,8 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	if [[ "\${_PRES_ACTIVE:-false}" == true && "\${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
-		presentation_status_complete "\${CM}\${GN}\${msg}\${CL}"
+	if [[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		presentation_status_complete "${CM}${GN}${msg}${CL}"
 	else
 		_msg_print "$CM" "$msg" "$GN"
 	fi
@@ -4511,8 +4511,8 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	if [[ "\${_PRES_ACTIVE:-false}" == true && "\${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
-		presentation_status_complete "\${CM}\${GN}\${msg}\${CL}"
+	if [[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		presentation_status_complete "${CM}${GN}${msg}${CL}"
 	else
 		_msg_print "$CM" "$msg" "$GN"
 	fi
@@ -6513,8 +6513,8 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	if [[ "\${_PRES_ACTIVE:-false}" == true && "\${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
-		presentation_status_complete "\${CM}\${GN}\${msg}\${CL}"
+	if [[ "${_PRES_ACTIVE:-false}" == true && "${_PRES_STATUS_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
+		presentation_status_complete "${CM}${GN}${msg}${CL}"
 	else
 		_msg_print "$CM" "$msg" "$GN"
 	fi
