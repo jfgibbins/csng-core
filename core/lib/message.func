@@ -320,7 +320,7 @@ msg_notice() {
 # Display an input prompt in the main presentation panel when active.
 _msg_input_prompt() {
 	local prompt="$1" formatted_prompt
-	if [[ "$2" == password ]]; then
+	if [[ "${2:-}" == password ]]; then
 		formatted_prompt="${VERIFYPW}${INF}${prompt}${CL}"
 	else
 		formatted_prompt="${QUESTION}${INF}${prompt}${CL}"
