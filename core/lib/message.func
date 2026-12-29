@@ -33,7 +33,7 @@ color() {
 	printf -v INF '%s' "$YW"   # Informational
 	printf -v DBG '%s' "$YWB"  # Debug
 
-	if [[ -n "\${dev_mode:-}" ]]; then
+	if [[ -n "${dev_mode:-}" ]]; then
 		printf -v BGN '\033[4;91m' # Underlined bright red (dev mode)
 		printf -v GN '\033[1;91m'  # Bold bright red (dev mode)
 		printf -v DGN '\033[31m'   # Dark red (dev mode)
