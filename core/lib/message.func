@@ -70,6 +70,9 @@ icons() {
 	FUSE="${TAB}🗂️${TAB}${CL}"
 	GPU="${TAB}🎮${TAB}${CL}"
 	HOURGLASS="${TAB}⏳${TAB}"
+	ICON_EMERG="${TAB}☠️${TAB}${CL}"
+	ICON_ALERT="${TAB}‼️${TAB}${CL}"
+	ICON_CRIT="${TAB}❗${TAB}${CL}"
 }
 
 # ======================================================================
@@ -263,13 +266,13 @@ msg_emerg() {
 	fi
 	stop_spinner
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity EMERG "${CROSS:-✖️ }" "$EMG" "$msg"
+	_msg_severity EMERG "${ICON_EMERG:-☠️ }" "$EMG" "$msg"
 	exit "$rc"
 }
 
-msg_alert() { _msg_severity ALERT "${CROSS:-‼️ }" "$ALT" "$*"; }
+msg_alert() { _msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "$*"; }
 
-msg_crit() { _msg_severity CRITICAL "${CROSS:-✖️ }" "$CRT" "$*"; }
+msg_crit() { _msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "$*"; }
 
 msg_error() {
 	local msg="$1" level="${2:-ERROR}"
