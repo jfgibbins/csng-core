@@ -263,6 +263,14 @@ presentation_write() {
 	shift || true
 	local message="$*"
 	case "$panel" in
+		header)
+			if [[ "$_PRES_ACTIVE" == true ]]; then
+				_presentation_append_wrapped _PRES_HEADER_LINES "$_PRES_ROWS" "$_PRES_COLS" "$message" 0
+				_presentation_redraw
+			else
+				printf '%s\\n' "$message"
+			fi
+			;;
 		main)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
 				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$message"
