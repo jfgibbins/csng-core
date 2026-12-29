@@ -15,6 +15,8 @@ color() {
 	printf -v YWB '\033[93m'   # Bright yellow
 	printf -v BL '\033[36m'    # Cyan
 	printf -v RD '\033[01;31m' # Bold red
+	printf -v MAG '\033[1;35m' # Bold bright magenta
+	printf -v BRED '\033[1;31m' # Bold bright red
 	printf -v ORG '\033[38;5;208m' # Orange
 	printf -v BGN '\033[4;92m' # Underlined bright green
 	printf -v GN '\033[1;92m'  # Bold bright green
@@ -22,16 +24,16 @@ color() {
 	printf -v CL '\033[m'      # Reset all formatting
 
 	# Syslog severity colors (emergency through debug).
-	printf -v EMG '\033[1;35m' # Emergency: bold bright magenta
-	printf -v ALT '\033[1;31m' # Alert: bold bright red
-	printf -v CRT '%s' "$ORG"  # Critical: orange
-	printf -v ERR '%s' "$RD"   # Error: bold red
-	printf -v WARN '%s' "$YWB" # Warning: bright yellow
-	printf -v NTC '%s' "$BL"   # Notice: cyan
-	printf -v INF '%s' "$YW"   # Informational: yellow
-	printf -v DBG '%s' "$YWB"  # Debug: bright yellow
+	printf -v EMG '%s' "$MAG"  # Emergency
+	printf -v ALT '%s' "$BRED" # Alert
+	printf -v CRT '%s' "$ORG"  # Critical
+	printf -v ERR '%s' "$RD"   # Error
+	printf -v WARN '%s' "$YWB" # Warning
+	printf -v NTC '%s' "$BL"   # Notice
+	printf -v INF '%s' "$YW"   # Informational
+	printf -v DBG '%s' "$YWB"  # Debug
 
-	if [[ -n "${dev_mode:-}" ]]; then
+	if [[ -n "\${dev_mode:-}" ]]; then
 		printf -v BGN '\033[4;91m' # Underlined bright red (dev mode)
 		printf -v GN '\033[1;91m'  # Bold bright red (dev mode)
 		printf -v DGN '\033[31m'   # Dark red (dev mode)
