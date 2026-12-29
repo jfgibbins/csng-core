@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# DEBUG-TRAP.FUNC — EXECUTION INSTRUMENTATION
+# ==============================================================================
+
+[[ -n "${_CSNG_DEBUG_TRAP_LOADED:-}" ]] && return 0
+_CSNG_DEBUG_TRAP_LOADED=1
+
+# Report elapsed engine runtime immediately before public message functions.
+# The DEBUG trap sees the function invocation once; it is not inherited into
+# function bodies or command substitutions.
+csng_debug_trap_dispatch() {
+	[[ "${DEV_MODE_TIMING:-false}" == true ]] || return 0
+	[[ -n "${_CSNG_TIMING_START:-}" ]] || return 0
+	[[ "${_CSNG_TIMING_TRAP_ACTIVE:-0}" == 0 ]] || return 0
+
+	local command="${BASH_COMMAND:-}" now elapsed_ms
+	[[ "$command" =~ ^(msg_info|msg_ok|msg_alert|msg_crit|msg_error|msg_warn|msg_notice|msg_emerg|msg_debug)([[:space:]]|$) ]] || return 0
+
+	_CSNG_TIMING_TRAP_ACTIVE=1
+	now="${EPOCHREALTIME/[.,]/}"
+	elapsed_ms=$(((now - _CSNG_TIMING_START) / 1000))
+	local clock
+	printf -v clock '%(%H:%M:%S)T' -1
+	_CSNG_TIMING_PREFIX="${SEARCH:-🔍}${YWB:-}[DEV] [${clock}] +${elapsed_ms} ms ${CL:-}"
+	_CSNG_TIMING_TRAP_ACTIVE=0
+}
+
+csng_debug_trap_install() {
+	[[ "${DEV_MODE_TIMING:-false}" == true ]] || return 0
+	_CSNG_TIMING_TRAP_PREVIOUS="$(trap -p DEBUG)"
+	trap 'csng_debug_trap_dispatch' DEBUG
+	_CSNG_TIMING_TRAP_INSTALLED=1
+}
+
+csng_debug_trap_restore() {
+	[[ "${_CSNG_TIMING_TRAP_INSTALLED:-0}" == 1 ]] || return 0
+	trap - DEBUG
+	[[ -n "${_CSNG_TIMING_TRAP_PREVIOUS:-}" ]] && eval "$_CSNG_TIMING_TRAP_PREVIOUS"
+	unset _CSNG_TIMING_TRAP_INSTALLED _CSNG_TIMING_TRAP_PREVIOUS
+}
+
+# Initialize timing and install the trap when this module is sourced.
+csng_debug_trap_init() {
+	[[ "${DEV_MODE_TIMING:-false}" == true ]] || return 0
+	[[ -n "${_CSNG_TIMING_START:-}" ]] || _CSNG_TIMING_START="${EPOCHREALTIME/[.,]/}"
+	csng_debug_trap_install
+}
+
+csng_debug_trap_init
