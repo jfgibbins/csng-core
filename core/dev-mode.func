@@ -84,12 +84,12 @@ dev_mode_context() {
 		printf '  %-14s %s\n' "timing" "No per-step timing summary in CSNG-core; upstream reports each message-step duration and the slowest steps"
 		printf '  %-14s %s\n' "trace" "Enables Bash xtrace, printing commands and expanded arguments with source and line context"
 		printf '  %-14s %s\n' "pause" "Pauses after each informational message displayed by msg_info, waiting for Enter before continuing"
-		printf '  %-14s %s\n' "keep" "Not currently provided by CSNG-core; "
-		printf '  %-14s %s\n' "breakpoint" "Not currently provided by CSNG-core;"
-		printf '  %-14s %s\n' "motd" "Not currently provided by CSNG-core;"
-		printf '  %-14s %s\n' "logs" "Not currently provided by CSNG-core;"
-		printf '  %-14s %s\n' "verbose" "Verbose output is controlled separately by VERBOSE (falling back to var_verbose); dev_mode=verbose does not enable it"
-		printf '  %-14s %s\n' "ask/menu" "Not provided by CSNG-core; upstream presents a whiptail menu for selecting developer modes"
+		printf '  %-14s %s\n' "keep" "Not supported by CSNG-core"
+		printf '  %-14s %s\n' "breakpoint" "Not supported by CSNG-core"
+		printf '  %-14s %s\n' "motd" "Not supported by CSNG-core"
+		printf '  %-14s %s\n' "logs" "Not supported by CSNG-core"
+		printf '  %-14s %s\n' "verbose" "Not supported through dev_mode; the Community Scripts menu sets var_verbose=yes to enable verbose output"
+		printf '  %-14s %s\n' "ask/menu" "Not supported by CSNG-core"
 	} >&2
 }
 
