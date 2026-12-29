@@ -59,7 +59,7 @@ _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	(( width > 0 )) || return 0
 	value="${value:0:width}"
-	printf '\033[%d;%dH\033[K%s' "$row" "$col" "$value"
+	printf '\033[%d;%dH\033[K%s' "$row" "$col" "$value" > /dev/tty
 }
 
 _presentation_rule() {
@@ -139,7 +139,17 @@ _presentation_redraw() {
 		bar+="$(printf '%*s' "$((bar_width-filled))" '')"
 	fi
 	_presentation_put "$footer_top" 1 "$cols" "${_PRES_PROGRESS_LABEL} [${bar}] ${_PRES_PROGRESS}%"
-	printf '\033[?25l'
+	printf '\033[?25l' > /dev/tty
+}
+
+# Stream captured stdout/stderr through one persistent reader. The reader owns
+# its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
+_presentation_stream() {
+	local line
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$line"
+		_presentation_redraw
+	done
 }
 
 # Args: application name, description, minimum split-layout width (default 100).
@@ -166,6 +176,11 @@ presentation_init() {
 	_presentation_layout
 	[[ "$_PRES_ACTIVE" == true ]] || return 1
 	_presentation_redraw
+
+	# Preserve the original descriptors. Merge stderr into stdout so one reader
+	# owns the main-panel buffer and redraws it without competing stream readers.
+	exec 3>&1 4>&2
+	exec > >(_presentation_stream) 2>&1
 }
 
 # Args: main|diagnostics, followed by the text to append.
@@ -246,7 +261,10 @@ presentation_refresh() {
 # Restore cursor visibility and leave the terminal at the bottom of the layout.
 presentation_close() {
 	if [[ "$_PRES_ACTIVE" == true ]]; then
-		printf '\033[?25h\033[%d;1H\n' "${_PRES_ROWS:-1}"
+		# Restore the original streams; this closes the capture pipe at EOF.
+		exec 1>&3 2>&4
+		exec 3>&- 4>&-
+		printf '\033[?25h\033[%d;1H\n' "${_PRES_ROWS:-1}" > /dev/tty
 	fi
 	_PRES_ACTIVE=false
 }
