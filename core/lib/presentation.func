@@ -538,12 +538,17 @@ presentation_close() {
 				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
 			done < "$_PRES_DIAG_TRANSCRIPT"
 		fi
+		# Render the completed frame while both stream transcripts remain
+		# available to _presentation_redraw.
+		_presentation_redraw
+
 		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT" "$_PRES_HEADER_TRANSCRIPT"
 		_PRES_MAIN_TRANSCRIPT=""
 		_PRES_DIAG_TRANSCRIPT=""
 		_PRES_HEADER_TRANSCRIPT=""
-		_presentation_redraw
-		printf '\033[?25h\033[%d;1H' "$_PRES_ROWS" > /dev/tty
+		# Move below the frame and scroll once so the shell prompt cannot
+		# overwrite the presentation footer.
+		printf '\033[%d;1H\n\033[?25h' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
 		_PRES_STDERR_PID=""
 	fi
