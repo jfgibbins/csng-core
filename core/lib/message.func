@@ -212,6 +212,7 @@ spinner() {
 }
 
 stop_spinner() {
+	declare -F presentation_status_stop > /dev/null && presentation_status_stop
 	local pid child
 	for pid in "${_MSG_SPINNER_PIDS[@]:-}"; do
 		[[ "$pid" =~ ^[0-9]+$ ]] || continue
