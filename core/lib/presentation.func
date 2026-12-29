@@ -10,3 +10,5 @@ _CSNG_PRESENTATION_LOADED=1
 # Shared script presentation functions.
 # Header lookup and display (header_info) belong here.
 # Implementation is pending.
+
+header_info() { :; }
