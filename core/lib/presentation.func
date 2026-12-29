@@ -120,29 +120,30 @@ _presentation_redraw() {
 		_presentation_put "$((banner_row + 1))" 1 "$main_width" "${_PRES_APP_LINES[banner_row]:-}"
 	done
 	_presentation_put 2 "$description_col" "$description_width" "$_PRES_DESCRIPTION"
-	_presentation_rule "$((header_height + 1))" 1 "$cols" "-"
+	_presentation_rule "$((header_height + 1))" 1 "$cols" "─"
 
 	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
 	for ((row=body_top; row<body_top+main_height; row++)); do
-		_presentation_put "$row" "$((main_width + 1))" 1 "|"
+		_presentation_put "$row" "$((main_width + 1))" 1 "│"
 	done
 	_presentation_render_panel _PRES_SIDE_LINES "$body_top" "$main_height" "$side_left" "$side_width"
 
 	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-		_presentation_rule "$((diag_top - 1))" 1 "$cols" "-"
+		_presentation_rule "$((diag_top - 1))" 1 "$cols" "─"
 		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
 		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 8 1 "$cols"
 	fi
 
-	_presentation_rule "$((footer_top - 1))" 1 "$cols" "="
+	_presentation_rule "$((footer_top - 1))" 1 "$cols" "━"
 	local bar_width=$((cols - 12))
 	local filled=$((bar_width * _PRES_PROGRESS / 100))
 	local bar=""
-	(( filled > 0 )) && printf -v bar '%*s' "$filled" '' && bar="${bar// /#}"
+	(( filled > 0 )) && printf -v bar '%*s' "$filled" '' && bar="${bar// /█}"
 	if (( bar_width > filled )); then
 		bar+="$(printf '%*s' "$((bar_width-filled))" '')"
+		bar="${bar// /░}"
 	fi
-	_presentation_put "$footer_top" 1 "$cols" "${_PRES_PROGRESS_LABEL} [${bar}] ${_PRES_PROGRESS}%"
+	_presentation_put "$footer_top" 1 "$cols" "${_PRES_PROGRESS_LABEL}  ${bar}  ${_PRES_PROGRESS}%"
 	printf '\033[?25l' > /dev/tty
 }
 
