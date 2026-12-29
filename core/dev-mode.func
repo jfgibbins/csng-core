@@ -83,7 +83,7 @@ dev_mode_context() {
 		printf '  %-14s %s\n' "net" "Logs remote fetches with transfer time and URL; curl also reports HTTP status"
 		printf '  %-14s %s\n' "timing" "Upstream times each message step and lists the slowest; CSNG-core has no per-step timing summary"
 		printf '  %-14s %s\n' "trace" "Enables Bash xtrace so executed commands and expanded arguments are printed"
-		printf '  %-14s %s\n' "pause" "Waits for Enter inside msg_info before continuing; pauses informational steps, not every command"
+		printf '  %-14s %s\n' "pause" "Waits for Enter after msg_info displays a new informational step; duplicate messages are suppressed without pausing"
 		printf '  %-14s %s\n' "keep" "Upstream preserves a failed container for inspection; CSNG-core has no failure-preservation mode"
 		printf '  %-14s %s\n' "breakpoint" "Upstream opens an interactive shell on error; CSNG-core has no error breakpoint shell"
 		printf '  %-14s %s\n' "motd" "Upstream configures SSH and MOTD early for inspection of a preserved container; not implemented here"
