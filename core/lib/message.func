@@ -266,13 +266,13 @@ msg_emerg() {
 	fi
 	stop_spinner
 	[[ -z "${CS_ERROR_MSG:-}" && -z "${_EH_REPORTING:-}" ]] && CS_ERROR_MSG="$(strip_ansi "$msg")"
-	_msg_severity EMERG "${ICON_EMERG:-☠️ }" "$EMG" "$msg"
+	_msg_severity EMERG "${ICON_EMERG:-☠️ }" "$EMG" "[FATAL] $msg"
 	exit "$rc"
 }
 
-msg_alert() { _msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "$*"; }
+msg_alert() { _msg_severity ALERT "${ICON_ALERT:-‼️ }" "$ALT" "[ALERT] $*"; }
 
-msg_crit() { _msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "$*"; }
+msg_crit() { _msg_severity CRITICAL "${ICON_CRIT:-❗}" "$CRT" "[CRIT] $*"; }
 
 msg_error() {
 	local msg="$1" level="${2:-ERROR}"
