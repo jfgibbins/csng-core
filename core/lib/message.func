@@ -43,13 +43,10 @@ color() {
 # Keep spinner colors separate from the message severity palette.
 # This mirrors the original CS terminal definitions.
 color_spinner() {
-	CS_YW=
-	BOLD=$(echo "\033[1m")
-	HOLD=" "
-	TAB="  "
-	TAB3="      "
+	printf -v CS_YW '\\033[33m'
+	printf -v CS_YWB '\\033[93m'
+	printf -v CS_CL '\\033[m'
 }
-
 icons() {
 	CM="${TAB}✔️${TAB}"
 	CROSS="${TAB}✖️${TAB}"
