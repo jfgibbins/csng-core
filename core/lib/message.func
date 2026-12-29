@@ -296,12 +296,15 @@ msg_input() {
 # character entered. Backspace edits both the value and its visible mask.
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_password() {
-	local prompt="${1:-}" variable="${2:-REPLY}" value="" char
+	local prompt="${1:-}" variable="${2:-REPLY}" value="" char tty_settings
 	_msg_input_prompt "$prompt"
-	while IFS= read -r -s -n 1 char < /dev/tty; do
+	tty_settings="$(stty -g < /dev/tty)" || return $?
+	# Disable terminal echo once for the entire read loop. Using read -s for
+	# each character toggles echo between reads and can leak typed characters.
+	stty -echo < /dev/tty || return $?
+	while IFS= read -r -n 1 char < /dev/tty; do
 		[[ -z "$char" ]] && break
 		case "$char" in
-			$'\n'|$'\r') break ;;
 			$'\177'|$'\b')
 				if [[ -n "$value" ]]; then
 					value="${value%?}"
@@ -314,11 +317,11 @@ msg_password() {
 				;;
 		esac
 	done
+	stty "$tty_settings" < /dev/tty || return $?
 	printf '\n' > /dev/tty
 	printf -v "$variable" '%s' "$value"
 	_msg_input_complete "${value//?/*}"
 }
-
 # Pause until a single key is pressed.
 # Args: optional prompt (defaults to the standard continuation message).
 msg_pause() {
