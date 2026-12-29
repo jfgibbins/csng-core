@@ -309,13 +309,15 @@ presentation_close() {
 		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2>/dev/null || true
 		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2>/dev/null || true
 
-		# Replace the transient split UI with the complete captured output.
-		printf '\033[?25h\033[0m\033[2J\033[H' > /dev/tty
+		# Keep the split presentation visible, replacing the live buffer with
+		# the completed transcript so the final result remains on screen.
 		if [[ -n "$_PRES_TRANSCRIPT" && -f "$_PRES_TRANSCRIPT" ]]; then
-			cat "$_PRES_TRANSCRIPT"
+			mapfile -t _PRES_MAIN_LINES < <(tail -n "$((_PRES_ROWS - 14))" "$_PRES_TRANSCRIPT")
 			rm -f "$_PRES_TRANSCRIPT"
 		fi
 		_PRES_TRANSCRIPT=""
+		_presentation_redraw
+		printf '\033[?25h\033[%d;1H' "$_PRES_ROWS" > /dev/tty
 		_PRES_STDOUT_PID=""
 		_PRES_STDERR_PID=""
 	fi
