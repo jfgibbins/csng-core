@@ -160,7 +160,18 @@ declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists
 
 # Presentation helpers are not severity levels.
 printf '\nPresentation helpers\n'
-msg_custom "◆" '\\e[36m' "custom message output"
+custom_output="$(msg_custom "◆" '\e[36m' "custom message output" 2>&1)"
+printf '%s\n' "$custom_output"
+[[ "$custom_output" == *
+msg_url "🌐" "Service URL" "https://example.com"
+msg_separator "End of message examples"
+assert_log "custom message output"
+assert_log "Service URL: https://example.com"
+assert_not_logged "[CUSTOM]"
+
+printf '\nPASS message lifecycle, interactive input helpers, severity colors, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
+\033[36m'* ]] || fail "msg_custom did not interpret the cyan ANSI escape"
+[[ "$custom_output" != *'\e[36m'* ]] || fail "msg_custom printed the ANSI escape literally"
 msg_url "🌐" "Service URL" "https://example.com"
 msg_separator "End of message examples"
 assert_log "custom message output"
