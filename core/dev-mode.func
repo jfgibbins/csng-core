@@ -41,41 +41,6 @@ parse_dev_mode() {
 	return 0
 }
 
-# Print the resolved engine, script, application, and runtime context.
-# Shared by developer-mode and debug-mode startup diagnostics.
-_csng_print_mode_context() {
-	local label="${1:?context label required}"
-	local modes="${2:-}"
-	local engine
-
-	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
-		engine="local checkout (${CSNG_CORE_ROOT})"
-	elif [[ -n "${_CSNG_PREFETCH_ROOT:-}" || -n "${_CSNG_PREFETCH_ROOTS[core]:-}" ]]; then
-		engine="prefetched (${_CSNG_PREFETCH_ROOT:-${_CSNG_PREFETCH_ROOTS[core]}})"
-	else
-		engine="network (${CSNG_CORE_URL:-unset})"
-	fi
-
-	{
-		printf '  ── %s context ─────────────────────────────────────────────\n' "$label"
-		printf '  %-14s %s\n' "engine" "$engine"
-		printf '  %-14s %s\n' "engine url" "${CSNG_CORE_URL:-unset}"
-		printf '  %-14s %s\n' "scripts root" "${CSNG_SCRIPTS_ROOT:-none (remote)}"
-		printf '  %-14s %s\n' "scripts url" "${CSNG_SCRIPTS_URL:-unset}"
-		printf '  %-14s %s\n' "app" "${APP:-?} (${NSAPP:-?}, type ${APP_TYPE:-?})"
-		printf '  %-14s %s\n' "platform" "${_CSNG_PLATFORM:-unknown}"
-		printf '  %-14s %s\n' "arch" "$(uname -m 2> /dev/null || printf unknown)"
-		if command -v pveversion > /dev/null 2>&1; then
-			printf '  %-14s %s\n' "pve" "$(pveversion 2> /dev/null | head -n1)"
-		fi
-		printf '  %-14s %s\n' "bash" "${BASH_VERSION%%(*}"
-		printf '  %-14s %s\n' "curl" "$(curl --version 2> /dev/null | head -n1 | awk '{print $2}')"
-		printf '  %-14s %s\n' "session" "${SESSION_ID:-none}"
-		printf '  %-14s %s\n' "modes" "${modes:-none}"
-		printf '  ────────────────────────────────────────────────────────────\n'
-	} >&2
-}
-
 # Print context when at least one developer mode is active.
 dev_mode_context() {
 	_csng_print_mode_context dev "${dev_mode:-}"
@@ -94,62 +59,6 @@ dev_mode_context() {
 	} >&2
 }
 
-# Print context when at least one debug section is active.
-debug_mode_context() {
-	local modes
-	if [[ "${_CSNG_DEBUG_MODE_ALL:-false}" == true ]]; then
-		modes=all
-	else
-		modes="${_CSNG_DEBUG_MODE_SECTIONS[*]}"
-	fi
-	_csng_print_mode_context debug "$modes"
-}
-
-# Parse the comma-separated diagnostic sections independently from dev_mode.
-declare -ga _CSNG_DEBUG_MODE_SECTIONS=()
-_CSNG_DEBUG_MODE_ALL=false
-
-parse_debug_mode() {
-	local section
-	local -a sections=()
-
-	_CSNG_DEBUG_MODE_SECTIONS=()
-	_CSNG_DEBUG_MODE_ALL=false
-	[[ -n "${debug_mode:-}" ]] || return 0
-	IFS=',' read -ra sections <<< "$debug_mode"
-
-	for section in "${sections[@]}"; do
-		section="${section//[[:space:]]/}"
-		section="${section,,}"
-		[[ -n "$section" ]] || continue
-		if [[ "$section" == all ]]; then
-			_CSNG_DEBUG_MODE_ALL=true
-			_CSNG_DEBUG_MODE_SECTIONS=()
-			debug_mode_context
-			return 0
-		fi
-		[[ "$section" =~ ^[a-z][a-z0-9_-]*$ ]] || {
-			msg_warn "Ignoring invalid debug_mode section '$section'"
-			continue
-		}
-		_CSNG_DEBUG_MODE_SECTIONS+=("$section")
-	done
-
-	if ((${#_CSNG_DEBUG_MODE_SECTIONS[@]} > 0)); then
-		debug_mode_context
-	fi
-	return 0
-}
-
-csng_debug_enabled() {
-	local section="${1,,}" selected
-	[[ "${_CSNG_DEBUG_MODE_ALL:-false}" == true ]] && return 0
-	for selected in "${_CSNG_DEBUG_MODE_SECTIONS[@]:-}"; do
-		[[ "$selected" == "$section" ]] && return 0
-	done
-	return 1
-}
-
 # Apply the engine's standard output and shell-tracing mode after dev_mode
 # has been parsed.
 set_std_mode() {
@@ -161,6 +70,5 @@ set_std_mode() {
 	fi
 }
 
-# Initialize both configuration namespaces when this module is sourced.
+# Initialize developer-mode configuration when this module is sourced.
 parse_dev_mode
-parse_debug_mode
