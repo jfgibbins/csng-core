@@ -20,6 +20,19 @@ var_unprivileged="${var_unprivileged:-1}"
 
 header_info "$APP"
 variables
+
+# Presentation test: exercise spinner start, wait, and completion messages.
+msg_info "Presentation test: preparing Ubuntu environment"
+sleep 3
+msg_ok "Presentation test: Ubuntu environment ready"
+
+msg_info "Presentation test: checking container configuration"
+sleep 4
+msg_ok "Presentation test: container configuration checked"
+
+msg_info "Presentation test: finalizing initialization"
+sleep 3
+msg_ok "Presentation test: initialization checks complete"
 # color
 # catch_errors
 
