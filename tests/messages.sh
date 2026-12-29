@@ -108,8 +108,13 @@ msg_info "operation started"
 [[ ${#_MSG_BLOCKS[@]} -eq 1 ]] || fail "msg_info did not open a message block"
 assert_log "[INFO] operation started"
 
-printf '\nDEBUG\n'
-msg_debug network "diagnostic detail"
+printf '\nDEBUG (INFO step remains active and resumes afterward)\n'
+msg_debug network "diagnostic detail" > "$tmp/debug.out" 2>&1
+cat "$tmp/debug.out"
+grep -Fq -- "[DEBUG][network] diagnostic detail" "$tmp/debug.out" || fail "msg_debug output was not displayed"
+grep -Fq -- "⏳" "$tmp/debug.out" || fail "msg_debug did not resume the active INFO spinner"
+grep -Fq -- "operation started" "$tmp/debug.out" || fail "resumed INFO spinner did not retain its original message"
+[[ ${#_MSG_BLOCKS[@]} -eq 1 && "${_MSG_BLOCKS[0]}" == "operation started" ]] || fail "msg_debug did not preserve the active INFO message block"
 assert_log "[DEBUG][network] diagnostic detail"
 
 printf '\nOK\n'
@@ -120,13 +125,12 @@ assert_log "[OK] operation completed"
 declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
 
 # Presentation helpers are not severity levels.
-msg_custom "◆" '\e[36m' "custom message output"
+printf '\nPresentation helpers\n'
+msg_custom "◆" '\\e[36m' "custom message output"
 msg_url "🌐" "Service URL" "https://example.com"
 msg_separator "End of message examples"
 assert_log "custom message output"
 assert_log "Service URL: https://example.com"
 assert_not_logged "[CUSTOM]"
-
-declare -F msg_fatal >/dev/null && fail "retired msg_fatal function still exists"
 
 printf '\nPASS message lifecycle, severity colors, developer gating, timing formatting, presentation helpers, and EMERG exit status (%s)\n' "$fatal_status"
