@@ -18,10 +18,10 @@ var_version="${var_version:-26.04}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
 
-header_info "$APP"
-variables
-color
-catch_errors
+# header_info "$APP"
+#variables
+#color
+#catch_errors
 
 function update_script() {
 	header_info
@@ -39,8 +39,8 @@ function update_script() {
 	exit
 }
 
-mode=userdefaults start
-build_container
+#mode=userdefaults start
+#build_container
 description
 
 msg_ok "Completed successfully!\\n"

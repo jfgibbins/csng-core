@@ -61,8 +61,8 @@ _presentation_append_wrapped() {
 	local array_name="$1" max_lines="$2" width="$3" message="$4" indent="${5:-4}" line
 	local -n lines="$array_name"
 	local -a wrapped=()
-	(( width > 0 )) || return 0
-	(( indent >= width )) && indent=$((width - 1))
+	((width > 0)) || return 0
+	((indent >= width)) && indent=$((width - 1))
 	mapfile -t wrapped < <(printf '%s\n' "$message" | awk -v width="$width" -v indent="$indent" '
 	{
 		line=$0
@@ -211,7 +211,7 @@ _presentation_stream() {
 			_PRES_DIAG_ENABLED=true
 			_presentation_append_wrapped _PRES_DIAG_LINES 9 "$_PRES_COLS" "$line"
 		else
-			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$line"
+			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$line"
 		fi
 		_presentation_render_stream_panel "$panel"
 	done
@@ -273,7 +273,7 @@ presentation_write() {
 			;;
 		main)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$message"
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$message"
 				_presentation_redraw
 			else
 				printf '%s\n' "$message"
@@ -301,7 +301,7 @@ presentation_side() {
 	_PRES_SIDE_VALUES["$key"]="$value"
 	_PRES_SIDE_LINES=()
 	for field in "${!_PRES_SIDE_VALUES[@]}"; do
-		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$(( _PRES_COLS * 35 / 100 ))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$(( ${#field} + 2 ))"
+		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$((_PRES_COLS * 35 / 100))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$((${#field} + 2))"
 	done
 	_presentation_redraw
 }
@@ -360,7 +360,7 @@ presentation_close() {
 		_PRES_DIAG_LINES=()
 		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
 			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$(( _PRES_COLS - (_PRES_COLS * 35 / 100) - 1 ))" "$line"
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * 35 / 100) - 1))" "$line"
 			done < "$_PRES_MAIN_TRANSCRIPT"
 		fi
 		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
