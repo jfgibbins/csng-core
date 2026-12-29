@@ -4,11 +4,230 @@
 # PRESENTATION.FUNC — SCRIPT PRESENTATION
 # ==============================================================================
 
-[[ -n "${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
+[[ -n "\${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
 _CSNG_PRESENTATION_LOADED=1
 
-# Shared script presentation functions.
-# Header lookup and display (header_info) belong here.
-# Implementation is pending.
+# Standalone presentation API. This module does not redirect or replace the
+# existing message functions; callers opt in by using presentation_* functions.
 
-header_info() { :; }
+declare -ga _PRES_MAIN_LINES=()
+declare -ga _PRES_DIAG_LINES=()
+declare -ga _PRES_SIDE_LINES=()
+declare -gA _PRES_SIDE_VALUES=()
+
+_PRES_ACTIVE=false
+_PRES_DIAG_ENABLED=false
+_PRES_PROGRESS=0
+_PRES_PROGRESS_LABEL=""
+_PRES_APP_NAME=""
+_PRES_DESCRIPTION=""
+_PRES_MIN_WIDTH=100
+
+_presentation_dimensions() {
+	local size
+	size="$(stty size < /dev/tty 2>/dev/null)" || size=""
+	_PRES_ROWS="\${size%% *}"
+	_PRES_COLS="\${size##* }"
+	[[ "$_PRES_ROWS" =~ ^[1-9][0-9]*$ ]] || _PRES_ROWS="\${LINES:-0}"
+	[[ "$_PRES_COLS" =~ ^[1-9][0-9]*$ ]] || _PRES_COLS="\${COLUMNS:-0}"
+}
+
+_presentation_layout() {
+	_presentation_dimensions
+	_PRES_ACTIVE=false
+	[[ -t 1 && -t 2 ]] || return 0
+	[[ "$_PRES_COLS" =~ ^[0-9]+$ && "$_PRES_ROWS" =~ ^[0-9]+$ ]] || return 0
+	(( _PRES_COLS >= _PRES_MIN_WIDTH && _PRES_ROWS >= 24 )) || return 0
+	_PRES_ACTIVE=true
+}
+
+_presentation_append() {
+	local array_name="$1" max_lines="$2" line
+	shift 2
+	local -n lines="$array_name"
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		lines+=("$line")
+	done < <(printf '%s\n' "$*")
+	while (( \${#lines[@]} > max_lines )); do
+		unset 'lines[0]'
+		lines=("\${lines[@]}")
+	done
+}
+
+_presentation_put() {
+	local row="$1" col="$2" width="$3" value="$4"
+	(( width > 0 )) || return 0
+	value="\${value:0:width}"
+	printf '\033[%d;%dH\033[K%s' "$row" "$col" "$value"
+}
+
+_presentation_rule() {
+	local row="$1" col="$2" width="$3" char="$4" line
+	(( width > 0 )) || return 0
+	printf -v line '%*s' "$width" ''
+	line="\${line// /$char}"
+	_presentation_put "$row" "$col" "$width" "$line"
+}
+
+_presentation_render_panel() {
+	local array_name="$1" top="$2" height="$3" left="$4" width="$5"
+	local -n lines="$array_name"
+	local count="\${#lines[@]}" start=0 i row
+	(( height > 0 && width > 0 )) || return 0
+	(( count > height )) && start=$((count - height))
+	for ((i=0; i<height; i++)); do
+		row=$((top + i))
+		if (( start + i < count )); then
+			_presentation_put "$row" "$left" "$width" "\${lines[start+i]}"
+		else
+			_presentation_put "$row" "$left" "$width" ""
+		fi
+	done
+}
+
+_presentation_redraw() {
+	[[ "$_PRES_ACTIVE" == true ]] || return 0
+
+	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
+	local side_width=$((cols * 32 / 100))
+	local main_width=$((cols - side_width - 1))
+	local side_left=$((main_width + 2))
+	local header_height=4 footer_height=2 diag_height=0
+	local body_top=$((header_height + 2))
+	local footer_top=$((rows - footer_height + 1))
+	local body_bottom=$((footer_top - 2))
+	local body_height=$((body_bottom - body_top + 1))
+	local main_height="$body_height" diag_top=0 row
+
+	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+		diag_height=6
+		main_height=$((body_height - diag_height - 1))
+		diag_top=$((body_top + main_height + 1))
+	fi
+	(( main_height >= 4 )) || return 0
+
+	_presentation_put 1 1 "$main_width" "$_PRES_APP_NAME"
+	_presentation_put 1 "$side_left" "$side_width" "$_PRES_DESCRIPTION"
+	_presentation_rule 2 1 "$cols" "="
+	_presentation_rule 3 1 "$cols" " "
+	_presentation_rule 4 1 "$cols" "-"
+
+	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
+	for ((row=body_top; row<body_top+main_height; row++)); do
+		_presentation_put "$row" "$((main_width + 1))" 1 "|"
+	done
+	_presentation_render_panel _PRES_SIDE_LINES "$body_top" "$main_height" "$side_left" "$side_width"
+
+	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+		_presentation_rule "$((diag_top - 1))" 1 "$cols" "-"
+		_presentation_put "$diag_top" 1 "$cols" "Diagnostics"
+		_presentation_render_panel _PRES_DIAG_LINES "$((diag_top + 1))" 5 1 "$cols"
+	fi
+
+	_presentation_rule "$((footer_top - 1))" 1 "$cols" "="
+	local bar_width=$((cols - 12)) filled=$((bar_width * _PRES_PROGRESS / 100))
+	local bar=""
+	(( filled > 0 )) && printf -v bar '%*s' "$filled" '' && bar="\${bar// /#}"
+	if (( bar_width > filled )); then
+		bar+="$(printf '%*s' "$((bar_width-filled))" '')"
+	fi
+	_presentation_put "$footer_top" 1 "$cols" "\${_PRES_PROGRESS_LABEL} [\${bar}] \${_PRES_PROGRESS}%"
+	printf '\033[?25l'
+}
+
+# Args: application name, description, minimum split-layout width (default 100).
+# Returns 0 when split layout is active; returns 1 for sequential fallback.
+presentation_init() {
+	_PRES_APP_NAME="\${1:-\${APP:-\${NSAPP:-CSNG}}}"
+	_PRES_DESCRIPTION="\${2:-\${var_description:-}}"
+	_PRES_MIN_WIDTH="\${3:-100}"
+	[[ "$_PRES_MIN_WIDTH" =~ ^[0-9]+$ ]] || _PRES_MIN_WIDTH=100
+
+	_PRES_MAIN_LINES=()
+	_PRES_DIAG_LINES=()
+	_PRES_SIDE_LINES=()
+	_PRES_SIDE_VALUES=()
+	_PRES_PROGRESS=0
+	_PRES_PROGRESS_LABEL=""
+	_PRES_DIAG_ENABLED=false
+
+	_presentation_layout
+	[[ "$_PRES_ACTIVE" == true ]] || return 1
+	_presentation_redraw
+}
+
+# Args: main|diagnostics, followed by the text to append.
+presentation_write() {
+	local panel="\${1:-main}"
+	shift || true
+	local message="$*"
+	case "$panel" in
+		main)
+			if [[ "$_PRES_ACTIVE" == true ]]; then
+				_presentation_append _PRES_MAIN_LINES "$((_PRES_ROWS - 14))" "$message"
+				_presentation_redraw
+			else
+				printf '%s\n' "$message"
+			fi
+			;;
+		diagnostics)
+			if [[ "$_PRES_ACTIVE" == true && "$_PRES_DIAG_ENABLED" == true ]]; then
+				_presentation_append _PRES_DIAG_LINES 5 "$message"
+				_presentation_redraw
+			elif [[ "$_PRES_ACTIVE" != true ]]; then
+				printf '%s\n' "$message" >&2
+			fi
+			;;
+		*)
+			printf 'presentation_write: unknown panel: %s\n' "$panel" >&2
+			return 2
+			;;
+	esac
+}
+
+# Set or replace a key/value entry in the right-hand information panel.
+presentation_side() {
+	local key="\${1:-}" value="\${2:-}" field
+	[[ -n "$key" ]] || return 2
+	_PRES_SIDE_VALUES["$key"]="$value"
+	_PRES_SIDE_LINES=()
+	for field in "\${!_PRES_SIDE_VALUES[@]}"; do
+		_PRES_SIDE_LINES+=("$field: \${_PRES_SIDE_VALUES[$field]}")
+	done
+	_presentation_redraw
+}
+
+# Enable or disable the independently buffered diagnostics panel.
+presentation_diagnostics() {
+	case "\${1:-}" in
+		on|enable|true|yes) _PRES_DIAG_ENABLED=true ;;
+		off|disable|false|no) _PRES_DIAG_ENABLED=false; _PRES_DIAG_LINES=() ;;
+		*) return 2 ;;
+	esac
+	_presentation_layout
+	_presentation_redraw
+}
+
+# Args: percentage (0..100), optional footer label.
+presentation_progress() {
+	local value="\${1:-0}"
+	_PRES_PROGRESS_LABEL="\${2:-Progress}"
+	[[ "$value" =~ ^[0-9]+$ ]] || return 2
+	(( value > 100 )) && value=100
+	_PRES_PROGRESS="$value"
+	_presentation_redraw
+}
+
+# Recalculate after a resize. The caller owns SIGWINCH handling.
+presentation_refresh() {
+	_presentation_layout
+	_presentation_redraw
+}
+
+# Restore cursor visibility and leave the terminal at the bottom of the layout.
+presentation_close() {
+	if [[ "$_PRES_ACTIVE" == true ]]; then
+		printf '\033[?25h\033[%d;1H\n' "\${_PRES_ROWS:-1}"
+	fi
+	_PRES_ACTIVE=false
+}
