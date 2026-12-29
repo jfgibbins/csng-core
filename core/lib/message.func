@@ -134,39 +134,11 @@ _msg_fit() {
 }
 
 _msg_print() {
-	local prefix="${1:-}" message="${2:-}" color_code="${3:-}" suffix="${4:-}"
+	local prefix="${1:-}" message="${2:-}" color_code="${3:-}" suffix="${4:-}" line_prefix="${BFR:-}"
 	prefix="${_CSNG_TIMING_PREFIX:-}$prefix"
 	unset _CSNG_TIMING_PREFIX
-	printf '%b%s%b%s%b\n' "${BFR:-}" "$prefix" "$color_code" "$message" "${CL:-}${suffix}"
-}
-
-_msg_severity() {
-	local level="$1" symbol="$2" color_code="$3" msg="$4"
-	_cs_reattach_output
-	stop_spinner
-	_MSG_BLOCKS=()
-	[[ -z "$msg" ]] && return 0
-	_msg_print "$symbol" "$msg" "$color_code"
-	log_msg "[$level] $msg"
-}
-
-_msg_spinner_start() {
-	local pid
-	spinner &
-	pid=$!
-	_MSG_SPINNER_PIDS+=("$pid")
-	SPINNER_PID="$pid"
-}
-
-clear_line() {
-	tput cr 2> /dev/null || echo -en "\r"
-	tput el 2> /dev/null || echo -en "\033[K"
-}
-
-color_spinner() {
-	CS_YW=$'\033[33m'
-	CS_YWB=$'\033[93m'
-	CS_CL=$'\033[m'
+	[[ "${_PRES_ACTIVE:-false}" == true ]] && line_prefix=""
+	printf '%b%s%b%s%b\\n' "$line_prefix" "$prefix" "$color_code" "$message" "${CL:-}$suffix"
 }
 
 get_active_logfile() {
