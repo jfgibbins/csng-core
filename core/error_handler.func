@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-
-[[ -n "${_CSNG_ERROR_HANDLER_LOADED:-}" ]] && return 0
-_CSNG_ERROR_HANDLER_LOADED=1
-
-# Error-handler module placeholder; implementation is pending.
