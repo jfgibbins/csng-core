@@ -66,9 +66,7 @@ msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 
 msg_input "Input: " input_value
-msg_ok "Presentation test: text input received"
 
 msg_password "Password: " password_value
-msg_ok "Presentation test: password input received"
 
 msg_pause
