@@ -41,6 +41,7 @@ _PRES_DIAG_TRANSCRIPT=""
 _PRES_HEADER_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
+_PRES_STATUS_LINE_COUNT=0
 
 _presentation_dimensions() {
 	local size
@@ -399,6 +400,35 @@ _presentation_status_write() {
 	_presentation_redraw
 }
 
+_presentation_status_frame() {
+	local value="$1" rows="$_PRES_ROWS" cols="$_PRES_COLS"
+	local header_height body_top footer_top body_bottom body_height main_height
+	local main_width diag_height=0 previous_count keep_count current_count
+	local -a status_lines=() current_lines=("${_PRES_MAIN_LINES[@]}")
+	(( _PRES_STATUS_LINE_COUNT > 0 )) || return 0
+	previous_count=$_PRES_STATUS_LINE_COUNT
+	main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
+	_presentation_append_wrapped status_lines "$rows" "$main_width" "$value"
+	current_count=${#current_lines[@]}
+	keep_count=$((current_count - previous_count))
+	((keep_count < 0)) && keep_count=0
+	current_lines=("${current_lines[@]:0:keep_count}")
+	_PRES_STATUS_LINE_COUNT=${#status_lines[@]}
+	_PRES_MAIN_LINES=("${current_lines[@]}" "${status_lines[@]}")
+	header_height=${#_PRES_HEADER_LINES[@]}
+	body_top=$((header_height + _PRES_HEADER_OFFSET))
+	footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
+	body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
+	body_height=$((body_bottom - body_top + 1))
+	main_height="$body_height"
+	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+		diag_height=$_PRES_DIAG_HEIGHT
+		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+	fi
+	((main_height > 0)) || return 0
+	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
+}
+
 _presentation_status_spin() {
 	local timing_prefix="$1" info_color="$2" message="$3" reset="$4"
 	local -a frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
@@ -406,7 +436,7 @@ _presentation_status_spin() {
 	while true; do
 		frame="${frames[i++ % ${#frames[@]}]}"
 		printf -v line '%b%s%b%s%b' "$timing_prefix" "${TAB}${frame}${TAB}" "$info_color" "$message" "$reset"
-		_presentation_status_write "$line"
+		_presentation_status_frame "$line"
 		sleep 0.1
 	done
 }
@@ -417,6 +447,9 @@ presentation_status_start() {
 	presentation_status_stop
 	printf -v line '%b%s%b%s%b' "$timing_prefix" "${TAB}⠋${TAB}" "$info_color" "$message" "$reset"
 	printf '%s\n' "$line" >> "$_PRES_MAIN_TRANSCRIPT"
+	local -a status_lines=()
+	_presentation_append_wrapped status_lines "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
+	_PRES_STATUS_LINE_COUNT=${#status_lines[@]}
 	_PRES_STATUS_ACTIVE=true
 	_presentation_redraw
 	_presentation_status_spin "$timing_prefix" "$info_color" "$message" "$reset" &
