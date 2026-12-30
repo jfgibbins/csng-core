@@ -705,7 +705,7 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file="" line description="${APP_DESC:-}"
+	local scripts_root="" banner_file="" line description="${APP_DESC:-}" description_placed=false
 	local banner_width description_width padding_width header_width i
 	local -a banner_lines=()
 
@@ -756,12 +756,13 @@ header_info() {
 		if ((padding_width >= 2)); then
 			printf -v line '%s%*s%s' "${BBL}${banner_lines[0]}${CL}" "$padding_width" '' "$description"
 			banner_lines[0]="$line"
+			description_placed=true
 		fi
 	fi
 
 	for ((i = 0; i < ${#banner_lines[@]}; i++)); do
 		line="${banner_lines[i]}"
-		if ((i == 0)) && [[ -n "$description" ]]; then
+		if ((i == 0)) && [[ "$description_placed" == true ]]; then
 			presentation_write header "$line"
 		else
 			presentation_write header "${BBL}${line}${CL}"
