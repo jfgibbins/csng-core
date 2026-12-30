@@ -755,8 +755,7 @@ header_info() {
 		banner_lines=("CS Next-Gen")
 	fi
 
-	printf -v banner '%s\n' "${banner_lines[@]}"
-	banner="${banner%
+	banner="$(printf '%s\\n' "${banner_lines[@]}")"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
 
