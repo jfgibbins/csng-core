@@ -8,6 +8,7 @@ source "$_csng_boot" || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.github
 # Source: https://ubuntu.com/
 
 APP="Ubuntu"
+sleep 5
 
 var_tags="${var_tags:-os}"
 var_cpu="${var_cpu:-1}"
