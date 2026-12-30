@@ -21,6 +21,8 @@ _PRES_PROGRESS_LABEL=Progress
 _PRES_STATUS_ACTIVE=false
 _PRES_SAVED_STDOUT=""
 _PRES_SAVED_STDERR=""
+_PRES_CAPTURE_OUT_PID=""
+_PRES_CAPTURE_ERR_PID=""
 
 _presentation_encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
@@ -127,11 +129,13 @@ def run(stdscr):
                 progress, label = int(p[1]), dec(p[2])
             elif cmd == "PROMPT":
                 prompt = dec(p[1])
+                secret = len(p) > 2 and p[2] == "password"
                 h, w = stdscr.getmaxyx()
                 put(h-1, 0, prompt, w, curses.A_BOLD)
                 stdscr.move(h-1, min(len(prompt), max(0,w-1)))
                 stdscr.refresh()
-                curses.echo()
+                if not secret:
+                    curses.echo()
                 try:
                     answer = stdscr.getstr(h-1, min(len(prompt), max(0,w-1)), max(1,w-len(prompt)-1))
                 except curses.error:
@@ -172,7 +176,9 @@ presentation_init() {
         exec {_PRES_SAVED_STDOUT}>&1
         exec {_PRES_SAVED_STDERR}>&2
         exec > >( _presentation_capture main )
+        _PRES_CAPTURE_OUT_PID=$!
         exec 2> >( _presentation_capture diagnostics )
+        _PRES_CAPTURE_ERR_PID=$!
         printf '%s\n' "Enhanced presentation enabled (ncurses)."
         return 0
     fi
@@ -287,7 +293,8 @@ presentation_status_remove() { _PRES_STATUS_ACTIVE=false; }
 presentation_prompt() {
     local prompt="${1:-}" response encoded
     if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "PROMPT $(_presentation_encode "$prompt")" || return 1
+        local mode="${2:-}"
+        _presentation_send "PROMPT $(_presentation_encode "$prompt") $mode" || return 1
         IFS=' ' read -r response encoded <&"$_PRES_OUT" || return 1
         [[ "$response" == INPUT ]] || return 1
         REPLY="$(printf '%s' "$encoded" | base64 -d)"
@@ -306,6 +313,8 @@ presentation_close() {
         [[ -n "$_PRES_SAVED_STDERR" ]] && exec 2>&"$_PRES_SAVED_STDERR"
         [[ -n "$_PRES_SAVED_STDOUT" ]] && eval "exec ${_PRES_SAVED_STDOUT}>&-" 2>/dev/null || true
         [[ -n "$_PRES_SAVED_STDERR" ]] && eval "exec ${_PRES_SAVED_STDERR}>&-" 2>/dev/null || true
+        [[ -n "$_PRES_CAPTURE_OUT_PID" ]] && wait "$_PRES_CAPTURE_OUT_PID" 2>/dev/null || true
+        [[ -n "$_PRES_CAPTURE_ERR_PID" ]] && wait "$_PRES_CAPTURE_ERR_PID" 2>/dev/null || true
         _presentation_send QUIT || true
         eval "exec 9>&-" 2>/dev/null || true
         eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
@@ -320,4 +329,6 @@ presentation_close() {
     _PRES_ACTIVE=false
     _PRES_SAVED_STDOUT=""
     _PRES_SAVED_STDERR=""
+    _PRES_CAPTURE_OUT_PID=""
+    _PRES_CAPTURE_ERR_PID=""
 }
