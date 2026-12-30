@@ -95,7 +95,6 @@ _presentation_append_wrapped() {
 	done
 }
 
-
 _presentation_load_wrapped() {
 	local array_name="$1" transcript="$2" max_lines="$3" width="$4" line
 	local -n target="$array_name"
@@ -105,6 +104,7 @@ _presentation_load_wrapped() {
 		_presentation_append_wrapped "$array_name" "$max_lines" "$width" "$line"
 	done < "$transcript"
 }
+
 _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	((width > 0)) || return 0
@@ -153,11 +153,11 @@ _presentation_redraw() {
 	# contains output, the diagnostics panel remains enabled for this run.
 	[[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]] && _PRES_DIAG_ENABLED=true
 
-	local cols="$_PRES_COLS" rows="$_PRES_ROWS" line
+	local cols="$_PRES_COLS" rows="$_PRES_ROWS"
 	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
 	if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-			_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$rows" "$main_width"
+		_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$rows" "$main_width"
 	fi
 
 	# Restore diagnostics from their shared transcript before every redraw.
@@ -214,7 +214,7 @@ _presentation_redraw() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_render_stream_panel() {
-	local panel="$1" line
+	local panel="$1"
 	local rows="$_PRES_ROWS"
 	# Keep asynchronous stream redraws from overwriting an interactive prompt.
 	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
@@ -469,7 +469,7 @@ presentation_status_remove() {
 presentation_prompt() {
 	local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
 	local header_height body_top footer_top body_bottom body_height main_height
-	local count main_width diag_height=0 line plain_line prompt_row prompt_count available_height i col
+	local count main_width diag_height=0 plain_line prompt_row prompt_count available_height i col
 
 	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
 
@@ -607,7 +607,6 @@ presentation_refresh() {
 
 # Restore cursor visibility and leave the terminal at the bottom of the layout.
 presentation_close() {
-	local line
 	presentation_status_stop
 	if [[ "$_PRES_ACTIVE" == true ]]; then
 		# Restore the original streams first so both readers receive EOF.
