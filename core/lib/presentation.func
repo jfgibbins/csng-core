@@ -745,8 +745,45 @@ header_info() {
 	fi
 
 	local banner
-	printf -v banner '%s\\n' "${banner_lines[@]}"
-	banner="${banner%$'\\n'}"
+	printf -v banner '%s\n' "${banner_lines[@]}"
+	banner="${banner%}"
+	presentation_header "$banner" "${APP_DESC:-}"
+}
+
+# Compose the left banner and right description as separate header columns.
+# Both values may contain multiple lines. The same composed rows are sent to
+# the split header pane or printed sequentially by presentation_write.
+presentation_header() {
+	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
+	local left_line right_line left_width right_width left_max=0 padding i count
+	local -a left_lines=() right_lines=()
+	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
+	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
+	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
+	for left_line in "${left_lines[@]}"; do
+		(("${#left_line}" > left_max)) && left_max="${#left_line}"
+	done
+	for right_line in "${right_lines[@]}"; do
+		(("${#right_line}" > right_max)) && right_max="${#right_line}"
+	done
+	# Keep a clear gutter between the banner and description. If the supplied
+	# description is wider than the available right column, retain its text.
+		count="${#left_lines[@]}"
+	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
+	for ((i=0; i<count; i++)); do
+		left_line="${left_lines[i]:-}"
+		right_line="${right_lines[i]:-}"
+		left_width="${#left_line}"
+		right_width="${#right_line}"
+		padding=$((width - left_width - right_width))
+		if [[ -n "$right_line" ]] && ((padding >= 2)); then
+			printf -v right_line '%*s%s' "$padding" '' "$right_line"
+		fi
+		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
+		presentation_write header "${left_line}${right_line}"
+	done
+}
+\n'}"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
 
@@ -758,8 +795,8 @@ presentation_header() {
 	local left_line right_line left_width right_width left_max=0 right_max=0 padding i count
 	local -a left_lines=() right_lines=()
 	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
-	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\\n' "$left")
-	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\\n' "$right")
+	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
+	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
 	for left_line in "${left_lines[@]}"; do
 		(("${#left_line}" > left_max)) && left_max="${#left_line}"
 	done
