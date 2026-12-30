@@ -535,7 +535,7 @@ presentation_prompt() {
 		_presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 	done < "$_PRES_MAIN_TRANSCRIPT"
 	if [[ "$_PRES_PROMPT_REPLACE_STATUS" == true && ${#_PRES_MAIN_LINES[@]} -gt 0 ]]; then
-		unset '_PRES_MAIN_LINES[${#_PRES_MAIN_LINES[@]}-1]'
+		unset "_PRES_MAIN_LINES[$((${#_PRES_MAIN_LINES[@]} - 1))]"
 		_PRES_MAIN_LINES=("${_PRES_MAIN_LINES[@]}")
 	fi
 
@@ -576,14 +576,14 @@ presentation_prompt() {
 presentation_prompt_append() {
 	local value="$*" temp
 	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
-	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
 	if [[ "${_PRES_PROMPT_REPLACE_STATUS:-false}" == true ]]; then
+		temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
 		sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+		printf '%s%s\n' "${_PRES_PROMPT_LINE:-}" "$value" >> "$temp"
+		mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
 	else
-		cat "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+		printf '%s%s\n' "${_PRES_PROMPT_LINE:-}" "$value" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
 	fi
-	printf '%s%s\n' "${_PRES_PROMPT_LINE:-}" "$value" >> "$temp"
-	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
 	_PRES_PROMPT_LINE=""
 	_PRES_PROMPT_REPLACE_STATUS=false
 	rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
@@ -593,6 +593,8 @@ presentation_prompt_append() {
 # Release prompt rendering when an interactive read is interrupted.
 presentation_prompt_cancel() {
 	[[ -n "$_PRES_MAIN_TRANSCRIPT" ]] && rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
+	_PRES_PROMPT_LINE=""
+	_PRES_PROMPT_REPLACE_STATUS=false
 	_presentation_redraw
 }
 
