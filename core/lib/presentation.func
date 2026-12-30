@@ -52,13 +52,13 @@ def clean(s):
     return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", s)
 def send(s):
     os.write(response_fd, (s + "\n").encode())
+final_screen = []
 def run(stdscr):
     curses.curs_set(0)
     stdscr.keypad(True)
     header_left, header_right, main, diag, side = [], [], [], [], {}
     progress, label = 0, "Progress"
     active_prompt = None
-    final_screen = []
     stream_buffers = {out_fd: "", err_fd: ""}
     command_buffer = ""
     send("READY")
@@ -249,6 +249,15 @@ try:
     # cbreak, disables echo, enables keypad input, and restores the terminal
     # even when the renderer raises an exception.
     curses.wrapper(run)
+    # Restore the final presentation in the normal terminal buffer. This
+    # overwrites the screen in place; it does not clear the terminal.
+    if final_screen:
+        tty_out = os.open("/dev/tty", os.O_WRONLY)
+        try:
+            for row, line in enumerate(final_screen):
+                os.write(tty_out, ("\\x1b[" + str(row+1) + ";1H" + line).encode("utf-8", "replace"))
+        finally:
+            os.close(tty_out)
 except Exception as exc:
     try:
         send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
