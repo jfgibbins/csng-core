@@ -55,9 +55,10 @@ def send(s):
 def run(stdscr):
     curses.curs_set(0)
     stdscr.keypad(True)
-    header, main, diag, side = [], [], [], {}
+    header_left, header_right, main, diag, side = [], [], [], [], {}
     progress, label = 0, "Progress"
     active_prompt = None
+    final_screen = []
     stream_buffers = {out_fd: "", err_fd: ""}
     command_buffer = ""
     send("READY")
@@ -71,11 +72,23 @@ def run(stdscr):
     def draw():
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        hh = min(len(header), max(0, h-4))
-        for i, line in enumerate(header[:hh]):
-            put(i, 0, line, w, curses.A_BOLD)
-        if hh:
-            put(hh, 0, "─"*w, w)
+        header_lines = max(len(header_left), len(header_right))
+        hh = min(header_lines + 2, max(0, h-6)) if header_lines else 0
+        if hh >= 2:
+            left_width = max(1, (w-3)//2)
+            divider_x = left_width + 1
+            right_width = max(1, w-divider_x-3)
+            put(0, 0, "┌" + "─"*(w-2) + "┐", w, curses.A_BOLD)
+            for row in range(1, hh-1):
+                idx = row-1
+                left = header_left[idx] if idx < len(header_left) else ""
+                right = header_right[idx] if idx < len(header_right) else ""
+                put(row, 0, "│", 1, curses.A_BOLD)
+                put(row, 1, left, left_width, curses.A_BOLD)
+                put(row, divider_x, "│", 1, curses.A_BOLD)
+                put(row, divider_x+1, right, right_width, curses.A_BOLD)
+                put(row, w-1, "│", 1, curses.A_BOLD)
+            put(hh-1, 0, "└" + "─"*(w-2) + "┘", w, curses.A_BOLD)
         top = hh + bool(hh)
         body = max(1, h-top-2)
         dh = min(len(diag), max(0, body//3))
@@ -104,6 +117,12 @@ def run(stdscr):
         n = bw*max(0, min(100, progress))//100
         put(h-1, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
         stdscr.refresh()
+        final_screen[:] = []
+        for row in range(h):
+            try:
+                final_screen.append(stdscr.instr(row, 0, w).decode("utf-8", "replace"))
+            except curses.error:
+                final_screen.append(" " * w)
     def add_stream(fd, target):
         try:
             data = os.read(fd, 65536)
@@ -129,7 +148,7 @@ def run(stdscr):
         if len(target) > 1000:
             del target[:-1000]
     def add_command(raw):
-        nonlocal header, progress, label, active_prompt
+        nonlocal header_left, header_right, progress, label, active_prompt
         p = raw.split(" ", 2)
         if not p or not p[0]:
             return False
@@ -137,7 +156,8 @@ def run(stdscr):
         if cmd == "QUIT":
             return True
         if cmd == "HEADER" and len(p) > 1:
-            header = clean(dec(p[1])).splitlines()
+            header_left = clean(dec(p[1])).splitlines()
+            header_right = clean(dec(p[2])).splitlines() if len(p) > 2 else []
         elif cmd == "WRITE" and len(p) > 2:
             target = diag if p[1] == "diagnostics" else main
             target.extend(clean(dec(p[2])).splitlines() or [""])
@@ -149,7 +169,8 @@ def run(stdscr):
             prompt = clean(dec(p[1]))
             mode = p[2] if len(p) > 2 else ""
             h, w = stdscr.getmaxyx()
-            hh = min(len(header), max(0, h-4))
+            header_lines = max(len(header_left), len(header_right))
+            hh = min(header_lines + 2, max(0, h-6)) if header_lines else 0
             top = hh + bool(hh)
             body = max(1, h-top-2)
             dh = min(len(diag), max(0, body//3))
@@ -157,6 +178,8 @@ def run(stdscr):
             visible_main = max(0, mh-1)
             shown_main = main[-visible_main:] if visible_main else []
             y = min(h-3, top+len(shown_main))
+            sw = w//3 if side else 0
+            mw = max(1, w-sw-(1 if side else 0))
             # Place the prompt directly after the latest main-panel output.
             # It consumes a row only while input is active; the footer remains
             # reserved exclusively for progress.
@@ -179,14 +202,16 @@ def run(stdscr):
                         if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
                             if chars:
                                 chars.pop()
-                                put(y, x, " " * max(1, w-x-1), max(1, w-x-1))
-                                put(y, x, "".join(chars), max(1, w-x-1))
-                                stdscr.move(y, min(w-1, x+len(chars)))
+                                put(y, x, " " * max(1, mw-x-1), max(1, mw-x-1))
+                                if mode != "password":
+                                    put(y, x, "".join(chars), max(1, mw-x-1))
+                                stdscr.move(y, min(mw-1, x+len(chars)))
                                 stdscr.refresh()
                             continue
-                        if isinstance(key, str) and key.isprintable() and len(chars) < max(0, w-x-1):
+                        if isinstance(key, str) and key.isprintable() and len(chars) < max(0, mw-x-1):
                             chars.append(key)
-                            put(y, x, "".join(chars), max(1, w-x-1))
+                            if mode != "password":
+                                put(y, x, "".join(chars), max(1, mw-x-1))
                             stdscr.move(y, min(w-1, x+len(chars)))
                             stdscr.refresh()
                     answer = "".join(chars).encode("utf-8")
@@ -308,7 +333,7 @@ presentation_write() {
     case "$panel" in
         header)
             if [[ "$_PRES_MODE" == ncurses ]]; then
-                _presentation_send "HEADER $(_presentation_encode "$value")"
+                _presentation_send "HEADER $(_presentation_encode "$value") $(_presentation_encode "${2:-}")"
             else
                 printf '%s\n' "$value"
             fi ;;
@@ -325,9 +350,13 @@ presentation_write() {
 }
 
 presentation_header() {
-    local value="${1:-}"
-    [[ -n "${2:-}" ]] && value+=$'\n'"$2"
-    presentation_write header "$value"
+    local left="${1:-}" right="${2:-}"
+    if [[ "$_PRES_MODE" == ncurses ]]; then
+        _presentation_send "HEADER $(_presentation_encode "$left") $(_presentation_encode "$right")"
+    else
+        printf '%s\n' "$left"
+        [[ -n "$right" ]] && printf '%s\n' "$right"
+    fi
 }
 
 header_info() {
