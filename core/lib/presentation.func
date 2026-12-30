@@ -218,6 +218,27 @@ finally:
 PYTHON
 }
 
+_presentation_engine_abort() {
+    if [[ -n "$_PRES_PID" ]]; then
+        if [[ -n "$_PRES_IN" ]]; then
+            printf '%s\n' QUIT >&"$_PRES_IN" 2>/dev/null || true
+            eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
+        fi
+        kill -0 "$_PRES_PID" 2>/dev/null && kill "$_PRES_PID" 2>/dev/null || true
+        wait "$_PRES_PID" 2>/dev/null || true
+    fi
+    [[ -n "$_PRES_OUT" ]] && eval "exec ${_PRES_OUT}<&-" 2>/dev/null || true
+    [[ -n "$_PRES_TMPDIR" ]] && rm -rf "$_PRES_TMPDIR"
+    _PRES_ENGINE=""
+    _PRES_PID=""
+    _PRES_IN=""
+    _PRES_OUT=""
+    _PRES_TMPDIR=""
+    _PRES_OUT_FIFO=""
+    _PRES_ERR_FIFO=""
+    _PRES_MODE=sequential
+    _PRES_ACTIVE=false
+}
 _presentation_start_engine() {
     command -v python3 >/dev/null 2>&1 || return 1
     [[ -t 0 && -t 1 && -r /dev/tty && -w /dev/tty ]] || return 1
@@ -226,16 +247,16 @@ _presentation_start_engine() {
     _PRES_ENGINE="$_PRES_TMPDIR/renderer.py"
     _PRES_OUT_FIFO="$_PRES_TMPDIR/stdout"
     _PRES_ERR_FIFO="$_PRES_TMPDIR/stderr"
-    mkfifo "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO" || return 1
-    _presentation_engine_source > "$_PRES_ENGINE" || return 1
+    mkfifo "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO" || { _presentation_engine_abort; return 1; }
+    _presentation_engine_source > "$_PRES_ENGINE" || { _presentation_engine_abort; return 1; }
     coproc _CSNG_PRESENTATION_ENGINE { python3 "$_PRES_ENGINE" "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO"; }
     _PRES_PID=$_CSNG_PRESENTATION_ENGINE_PID
     _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}
     _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
-    [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || return 1
+    [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || { _presentation_engine_abort; return 1; }
     local ready=""
-    IFS= read -r -t 5 ready <&"$_PRES_OUT" || return 1
-    [[ "$ready" == READY ]] || return 1
+    IFS= read -r -t 5 ready <&"$_PRES_OUT" || { _presentation_engine_abort; return 1; }
+    [[ "$ready" == READY ]] || { _presentation_engine_abort; return 1; }
     _PRES_MODE=ncurses
     _PRES_ACTIVE=true
 }
