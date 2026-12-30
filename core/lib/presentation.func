@@ -400,7 +400,7 @@ presentation_write() {
 	case "$panel" in
 		header)
 			if [[ "$_PRES_ACTIVE" == true ]]; then
-				_presentation_append_wrapped _PRES_HEADER_LINES "$_PRES_ROWS" "$_PRES_COLS" "$message" 0
+				_PRES_HEADER_LINES+=("$message")
 				printf '%s\n' "$message" >> "$_PRES_HEADER_TRANSCRIPT"
 				_presentation_redraw
 			else
