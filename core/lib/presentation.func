@@ -454,7 +454,7 @@ presentation_status_start() {
 	_presentation_append_wrapped status_lines "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 	_PRES_STATUS_LINE_COUNT=${#status_lines[@]}
 	_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))"
-	_PRES_STATUS_LINE_INDEX=$(("${#_PRES_MAIN_LINES[@]}" - _PRES_STATUS_LINE_COUNT))
+	_PRES_STATUS_LINE_INDEX=$((${#_PRES_MAIN_LINES[@]} - _PRES_STATUS_LINE_COUNT))
 	(( _PRES_STATUS_LINE_INDEX < 0 )) && _PRES_STATUS_LINE_INDEX=0
 	_PRES_STATUS_ACTIVE=true
 	_presentation_redraw
@@ -474,6 +474,8 @@ presentation_status_complete() {
 		_presentation_redraw
 	fi
 	_PRES_STATUS_ACTIVE=false
+	_PRES_STATUS_LINE_COUNT=0
+	_PRES_STATUS_LINE_INDEX=0
 }
 
 presentation_status_stop() {
@@ -498,6 +500,8 @@ presentation_status_remove() {
 			_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 		done < "$_PRES_MAIN_TRANSCRIPT"
 		_PRES_STATUS_ACTIVE=false
+		_PRES_STATUS_LINE_COUNT=0
+		_PRES_STATUS_LINE_INDEX=0
 		_presentation_redraw
 	fi
 }
