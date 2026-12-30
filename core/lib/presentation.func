@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# PRESENTATION.FUNC — NCURSES PRESENTATION
+# PRESENTATION.FUNC — NCURSES LAYOUT
 # ==============================================================================
 
 [[ -n "${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
 _CSNG_PRESENTATION_LOADED=1
-
-# Greenfield renderer: Bash owns application logic; one Python curses process
-# owns the terminal. The previous renderer is not used by this implementation.
 
 _PRES_ENGINE=""
 _PRES_PID=""
@@ -16,19 +13,13 @@ _PRES_IN=""
 _PRES_OUT=""
 _PRES_MODE=sequential
 _PRES_ACTIVE=false
-_PRES_PROGRESS=0
-_PRES_PROGRESS_LABEL=Progress
-_PRES_STATUS_ACTIVE=false
 _PRES_SAVED_STDOUT=""
 _PRES_SAVED_STDERR=""
-_PRES_CAPTURE_OUT_PID=""
-_PRES_CAPTURE_ERR_PID=""
 _PRES_TMPDIR=""
 _PRES_OUT_FIFO=""
 _PRES_ERR_FIFO=""
 
 _presentation_encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
-
 _presentation_send() {
     [[ "$_PRES_MODE" == ncurses && -n "$_PRES_IN" ]] || return 1
     printf '%s\n' "$*" >&"$_PRES_IN"
@@ -38,445 +29,258 @@ _presentation_engine_source() {
 cat <<'PYTHON'
 import base64, curses, locale, os, re, select, sys
 locale.setlocale(locale.LC_ALL, "")
-command_fd = os.dup(0)
-response_fd = os.dup(1)
+command_fd, response_fd = os.dup(0), os.dup(1)
 tty_fd = os.open("/dev/tty", os.O_RDWR)
-os.dup2(tty_fd, 0)
-os.dup2(tty_fd, 1)
-os.close(tty_fd)
+os.dup2(tty_fd, 0); os.dup2(tty_fd, 1); os.close(tty_fd)
 out_fd = os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK)
 err_fd = os.open(sys.argv[2], os.O_RDWR | os.O_NONBLOCK)
-def dec(s):
-    return base64.b64decode(s).decode("utf-8", "replace")
-def clean(s):
-    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", s)
-def send(s):
-    os.write(response_fd, (s + "\n").encode())
-final_screen = []
-def run(stdscr):
-    curses.curs_set(0)
-    stdscr.keypad(True)
-    header_left, header_right, main, diag, side = [], [], [], [], {}
-    progress, label = 0, "Progress"
-    active_prompt = None
-    stream_buffers = {out_fd: "", err_fd: ""}
-    command_buffer = ""
+
+def dec(value):
+    return base64.b64decode(value).decode("utf-8", "replace")
+def clean(value):
+    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", value)
+def send(value):
+    os.write(response_fd, (value + "\n").encode())
+
+final_screen, final_size = [], (0, 0)
+
+def run(screen):
+    global final_size
+    curses.curs_set(0); screen.keypad(True)
+    header_left, header_right = [], []
+    main_lines, diagnostic_lines, status_items = [], [], {}
+    progress_value, progress_label = 0, "Progress"
+    buffers, command_buffer = {out_fd: "", err_fd: ""}, ""
     send("READY")
+
     def put(y, x, value, width, attr=0):
-        h, w = stdscr.getmaxyx()
+        h, w = screen.getmaxyx()
         if 0 <= y < h and 0 <= x < w and width > 0:
-            try:
-                stdscr.addnstr(y, x, value.replace("\t", "    "), min(width, w-x), attr)
-            except curses.error:
-                pass
+            try: screen.addnstr(y, x, value.replace("\t", "    "), min(width, w-x), attr)
+            except curses.error: pass
+
     def draw():
-        stdscr.erase()
-        h, w = stdscr.getmaxyx()
-        header_lines = max(len(header_left), len(header_right))
-        hh = min(header_lines + 2, max(0, h-6)) if header_lines else 0
-        if hh >= 2:
-            longest_left = max((len(line) for line in header_left), default=0)
-            left_width = min(max(1, longest_left + 2), max(1, (w-5)*2//3))
-            divider_x = left_width + 1
-            right_width = max(1, w-divider_x-3)
+        screen.erase()
+        h, w = screen.getmaxyx()
+        if h < 8 or w < 40:
+            put(0, 0, "Terminal too small for presentation layout.", max(1, w-1))
+            screen.refresh()
+            return
+
+        # Header: two independent columns in one outer frame.
+        header_h = 0
+        if header_left or header_right:
+            rows = max(len(header_left), len(header_right))
+            header_h = min(rows + 2, h - 6)
+            left_text_width = max((len(line) for line in header_left), default=0)
+            left_w = min(max(1, left_text_width + 2), max(1, (w-4)*2//3))
+            divider = left_w + 1
+            right_w = max(1, w-divider-3)
             put(0, 0, "┌" + "─"*(w-2) + "┐", w, curses.A_BOLD)
-            for row in range(1, hh-1):
-                idx = row-1
-                left = header_left[idx] if idx < len(header_left) else ""
-                right = header_right[idx] if idx < len(header_right) else ""
-                put(row, 0, "│", 1, curses.A_BOLD)
-                put(row, 1, left, left_width, curses.A_BOLD)
-                put(row, divider_x, "│", 1, curses.A_BOLD)
-                put(row, divider_x+1, right, right_width, curses.A_BOLD)
-                put(row, w-1, "│", 1, curses.A_BOLD)
-            put(hh-1, 0, "└" + "─"*(w-2) + "┘", w, curses.A_BOLD)
-        top = hh + bool(hh)
-        body = max(1, h-top-3)
-        # Keep diagnostics compact so the main transcript retains most
-        # of the available height while diagnostics remain independently visible.
-        dh = min(len(diag), max(0, body//4))
-        mh = max(1, body-dh-(1 if dh else 0))
-        sw = min(max(24, w//3), max(1, w//2))
-        mw = max(1, w-sw-1)
-        visible_main = max(0, mh-1) if active_prompt is not None else mh
-        shown_main = main[-visible_main:] if visible_main else []
-        for i, line in enumerate(shown_main):
-            put(top+i, 0, line, mw)
-        if active_prompt is not None and len(shown_main) < mh:
-            put(top+len(shown_main), 0, active_prompt, mw, curses.A_BOLD)
-        # Persistent right-hand status sidebar, framed even before values arrive.
-        side_right = w-1
-        side_top = top
-        # The sidebar shares only the main-output rows. Diagnostics occupy
-        # their own full-width region below both main and sidebar.
-        side_bottom = max(side_top, top+mh-1)
-        put(side_top, mw, "┌" + "─"*max(0, sw-1) + "┐", sw+1, curses.A_BOLD)
-        put(side_top, mw+2, "STATUS", max(1, sw-3), curses.A_BOLD)
-        for y in range(side_top+1, side_bottom):
-            put(y, mw, "│", 1, curses.A_BOLD)
+            for y in range(1, header_h-1):
+                i = y-1
+                left = header_left[i] if i < len(header_left) else ""
+                right = header_right[i] if i < len(header_right) else ""
+                put(y, 0, "│", 1, curses.A_BOLD)
+                put(y, 1, left, left_w, curses.A_BOLD)
+                put(y, divider, "│", 1, curses.A_BOLD)
+                put(y, divider+1, right, right_w, curses.A_BOLD)
+                put(y, w-1, "│", 1, curses.A_BOLD)
+            put(header_h-1, 0, "└" + "─"*(w-2) + "┘", w, curses.A_BOLD)
+
+        # No spacer row: the main/status region starts on the row after header.
+        body_top, footer_top = header_h, h-2
+        body_h = max(1, footer_top-body_top)
+        diag_h = min(max(3, body_h//4), max(3, len(diagnostic_lines)+2))
+        diag_h = min(diag_h, max(1, body_h-2))
+        diag_top = footer_top-diag_h
+        main_h = max(1, diag_top-body_top)
+
+        # Main output and status are side-by-side; status ends before diagnostics.
+        side_w = min(max(24, w//3), max(1, w//2))
+        main_w = w-side_w-1
+        side_x, side_right = main_w, w-1
+        for y in range(body_top, body_top+main_h):
+            put(y, side_x, "│", 1, curses.A_BOLD)
             put(y, side_right, "│", 1, curses.A_BOLD)
-        if side_bottom > side_top:
-            put(side_bottom, mw, "└" + "─"*max(0, sw-1) + "┘", sw+1, curses.A_BOLD)
-            put(side_bottom, side_right, "┘", 1, curses.A_BOLD)
-        for i, (key, value) in enumerate(side.items()):
-            y = side_top+1+i
-            if y < side_bottom:
-                put(y, mw+2, str(key) + ": " + str(value), max(1, sw-3))
-        if dh:
-            dt = top+mh+1
-            put(dt-1, 0, "─"*(w-1), w-1)
-            for i, line in enumerate(diag[-dh:]):
-                put(dt+i, 0, line, w-1, curses.A_DIM)
+        put(body_top, side_x, "┌" + "─"*(side_w-2) + "┐", side_w, curses.A_BOLD)
+        put(body_top, side_x+2, "STATUS", max(1, side_w-4), curses.A_BOLD)
+        put(body_top+main_h-1, side_x, "└" + "─"*(side_w-2) + "┘", side_w, curses.A_BOLD)
+        for i, (key, value) in enumerate(status_items.items()):
+            y = body_top+1+i
+            if y < body_top+main_h-1:
+                put(y, side_x+2, str(key)+": "+str(value), max(1, side_w-4))
+        for i, line in enumerate(main_lines[-main_h:]):
+            put(body_top+i, 0, line, main_w)
+
+        # Diagnostics are a separate full-width region below both columns.
+        put(diag_top, 0, "─"*(w-1), w-1)
+        diag_rows = max(0, footer_top-diag_top-1)
+        for i, line in enumerate(diagnostic_lines[-diag_rows:] if diag_rows else []):
+            put(diag_top+1+i, 0, line, w-1, curses.A_DIM)
+
         put(h-3, 0, "─"*(w-1), w-1)
-        bw = max(0, w-len(label)-10)
-        n = bw*max(0, min(100, progress))//100
-        put(h-2, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
-        stdscr.refresh()
+        bar_w = max(0, w-len(progress_label)-12)
+        filled = bar_w*max(0, min(100, progress_value))//100
+        bar = progress_label+"  "+"█"*filled+"░"*max(0, bar_w-filled)+"  "+str(progress_value)+"%"
+        put(h-2, 0, bar, w-1)
+        screen.refresh()
         final_screen[:] = []
-        for row in range(h):
-            try:
-                final_screen.append(stdscr.instr(row, 0, w).decode("utf-8", "replace"))
-            except curses.error:
-                final_screen.append(" " * w)
+        final_size = (h, w)
+        for y in range(h):
+            try: final_screen.append(screen.instr(y, 0, w).decode("utf-8", "replace"))
+            except curses.error: final_screen.append(" "*w)
+
     def add_stream(fd, target):
-        try:
-            data = os.read(fd, 65536)
-        except BlockingIOError:
-            return
-        if not data:
-            return
-        text = clean(data.decode("utf-8", "replace"))
-        buf = stream_buffers[fd]
-        for char in text:
+        try: data = os.read(fd, 65536)
+        except BlockingIOError: return
+        if not data: return
+        value = buffers[fd]
+        for char in clean(data.decode("utf-8", "replace")):
             if char == "\r":
-                if target:
-                    target[-1] = buf
-                elif buf:
-                    target.append(buf)
-                buf = ""
+                if target: target[-1] = value
+                elif value: target.append(value)
+                value = ""
             elif char == "\n":
-                target.append(buf)
-                buf = ""
-            else:
-                buf += char
-        stream_buffers[fd] = buf
-        if len(target) > 1000:
-            del target[:-1000]
-    def add_command(raw):
-        nonlocal header_left, header_right, progress, label, active_prompt
+                target.append(value); value = ""
+            else: value += char
+        buffers[fd] = value
+        if len(target) > 1000: del target[:-1000]
+
+    def handle(raw):
+        nonlocal header_left, header_right, progress_value, progress_label
         p = raw.split(" ", 2)
-        if not p or not p[0]:
-            return False
-        cmd = p[0]
-        if cmd == "QUIT":
-            return True
-        if cmd == "HEADER" and len(p) > 1:
+        if not p: return False
+        if p[0] == "QUIT": return True
+        if p[0] == "HEADER" and len(p) > 1:
             header_left = clean(dec(p[1])).splitlines()
             header_right = clean(dec(p[2])).splitlines() if len(p) > 2 else []
-        elif cmd == "WRITE" and len(p) > 2:
-            target = diag if p[1] == "diagnostics" else main
+        elif p[0] == "WRITE" and len(p) > 2:
+            target = diagnostic_lines if p[1] == "diagnostics" else main_lines
             target.extend(clean(dec(p[2])).splitlines() or [""])
-        elif cmd == "SIDE" and len(p) > 2:
-            side[dec(p[1])] = clean(dec(p[2]))
-        elif cmd == "PROGRESS" and len(p) > 2:
-            progress, label = int(p[1]), clean(dec(p[2]))
-        elif cmd == "PROMPT" and len(p) > 1:
-            prompt = clean(dec(p[1]))
-            mode = p[2] if len(p) > 2 else ""
-            h, w = stdscr.getmaxyx()
-            header_lines = max(len(header_left), len(header_right))
-            hh = min(header_lines + 2, max(0, h-6)) if header_lines else 0
-            top = hh + bool(hh)
-            body = max(1, h-top-3)
-            # Match the main/diagnostics split used by draw().
-            dh = min(len(diag), max(0, body//4))
-            mh = max(1, body-dh-(1 if dh else 0))
-            visible_main = max(0, mh-1)
-            shown_main = main[-visible_main:] if visible_main else []
-            y = min(h-4, top+len(shown_main))
-            sw = min(max(24, w//3), max(1, w//2))
-            mw = max(1, w-sw-1)
-            # Place the prompt directly after the latest main-panel output.
-            # It consumes a row only while input is active; the footer remains
-            # reserved exclusively for progress.
-            active_prompt = prompt
-            draw()
-            x = min(len(prompt), max(0, mw-1))
-            put(y, 0, prompt, mw, curses.A_BOLD)
-            stdscr.move(y, x)
-            stdscr.refresh()
-            try:
-                if mode == "key":
-                    key = stdscr.getch()
-                    answer = bytes([key]) if 0 <= key <= 255 else str(key).encode()
-                else:
-                    chars = []
-                    while True:
-                        key = stdscr.get_wch(y, min(mw-1, x+len(chars)))
-                        if key in ("\n", "\r", curses.KEY_ENTER):
-                            break
-                        if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
-                            if chars:
-                                chars.pop()
-                                put(y, x, " " * max(1, mw-x-1), max(1, mw-x-1))
-                                if mode != "password":
-                                    put(y, x, "".join(chars), max(1, mw-x-1))
-                                stdscr.move(y, min(mw-1, x+len(chars)))
-                                stdscr.refresh()
-                            continue
-                        if isinstance(key, str) and key.isprintable() and len(chars) < max(0, mw-x-1):
-                            chars.append(key)
-                            if mode != "password":
-                                put(y, x, "".join(chars), max(1, mw-x-1))
-                            stdscr.move(y, min(mw-1, x+len(chars)))
-                            stdscr.refresh()
-                    answer = "".join(chars).encode("utf-8")
-            except curses.error as exc:
-                raise RuntimeError("Presentation input failed: " + str(exc)) from exc
-            finally:
-                curses.noecho()
-            active_prompt = None
-            send("INPUT " + base64.b64encode(answer).decode())
-            draw()
+        elif p[0] == "SIDE" and len(p) > 2:
+            status_items[dec(p[1])] = clean(dec(p[2]))
+        elif p[0] == "PROGRESS" and len(p) > 2:
+            progress_value = max(0, min(100, int(p[1])))
+            progress_label = clean(dec(p[2]))
+        draw()
         return False
+
     draw()
-    streams = {out_fd: main, err_fd: diag}
+    streams = {out_fd: main_lines, err_fd: diagnostic_lines}
     while True:
-        readable, _, _ = select.select([command_fd, out_fd, err_fd], [], [], 0.1)
+        ready, _, _ = select.select([command_fd, out_fd, err_fd], [], [], 0.1)
         changed = False
-        for fd in readable:
+        for fd in ready:
             if fd == command_fd:
                 chunk = os.read(command_fd, 65536)
-                if not chunk:
-                    return
+                if not chunk: return
                 command_buffer += chunk.decode("utf-8", "replace")
                 while "\n" in command_buffer:
                     raw, command_buffer = command_buffer.split("\n", 1)
-                    if add_command(raw):
-                        return
+                    if handle(raw): return
                     changed = True
             else:
-                add_stream(fd, streams[fd])
-                changed = True
-        if changed:
-            draw()
+                add_stream(fd, streams[fd]); changed = True
+        if changed: draw()
+
 try:
-    # wrapper owns curses initialization and terminal restoration. It enables
-    # cbreak, disables echo, enables keypad input, and restores the terminal
-    # even when the renderer raises an exception.
     curses.wrapper(run)
 except Exception as exc:
-    try:
-        send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
-    except Exception:
-        pass
+    try: send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
+    except Exception: pass
 finally:
-    # Repaint the last rendered frame after curses restores the terminal.
-    # Cursor positioning overwrites the screen in place; no clear is issued.
     if final_screen:
         try:
-            tty_out = os.open("/dev/tty", os.O_WRONLY)
+            fd = os.open("/dev/tty", os.O_WRONLY)
             try:
-                # Prevent a full-width row from wrapping and scrolling the
-                # bottom of the saved frame while it is being restored.
-                os.write(tty_out, b"\x1b[?7l")
-                for row, line in enumerate(final_screen):
-                    line = line.rstrip()
-                    os.write(tty_out, ("\x1b[" + str(row+1) + ";1H" + line).encode("utf-8", "replace"))
-                os.write(tty_out, b"\x1b[?7h")
-                os.write(tty_out, ("\x1b[" + str(len(final_screen)) + ";1H").encode())
-            finally:
-                os.close(tty_out)
-        except OSError:
-            pass
-    os.close(out_fd)
-    os.close(err_fd)
+                h, w = final_size
+                size = os.get_terminal_size(fd)
+                if (size.lines, size.columns) == (h, w):
+                    os.write(fd, b"\x1b[?7l")
+                    for y, line in enumerate(final_screen):
+                        os.write(fd, ("\x1b["+str(y+1)+";1H"+line[:w].ljust(w)).encode("utf-8", "replace"))
+                    os.write(fd, b"\x1b[?7h")
+                    os.write(fd, ("\x1b["+str(h)+";1H").encode())
+            finally: os.close(fd)
+        except OSError: pass
+    os.close(out_fd); os.close(err_fd)
 PYTHON
 }
 
 _presentation_engine_abort() {
     if [[ -n "$_PRES_PID" ]]; then
-        if [[ -n "$_PRES_IN" ]]; then
-            printf '%s\n' QUIT >&"$_PRES_IN" 2>/dev/null || true
-            eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
-        fi
+        [[ -n "$_PRES_IN" ]] && { printf '%s\n' QUIT >&"$_PRES_IN" 2>/dev/null || true; eval "exec ${_PRES_IN}>&-" 2>/dev/null || true; }
         local attempt=0
-        while kill -0 "$_PRES_PID" 2>/dev/null && ((attempt < 20)); do
-            sleep 0.05
-            attempt=$((attempt + 1))
-        done
+        while kill -0 "$_PRES_PID" 2>/dev/null && ((attempt < 20)); do sleep 0.05; attempt=$((attempt+1)); done
         kill -0 "$_PRES_PID" 2>/dev/null && kill "$_PRES_PID" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
     fi
     [[ -n "$_PRES_OUT" ]] && eval "exec ${_PRES_OUT}<&-" 2>/dev/null || true
     [[ -n "$_PRES_TMPDIR" ]] && rm -rf "$_PRES_TMPDIR"
-    _PRES_ENGINE=""
-    _PRES_PID=""
-    _PRES_IN=""
-    _PRES_OUT=""
-    _PRES_TMPDIR=""
-    _PRES_OUT_FIFO=""
-    _PRES_ERR_FIFO=""
-    _PRES_MODE=sequential
-    _PRES_ACTIVE=false
+    _PRES_ENGINE=""; _PRES_PID=""; _PRES_IN=""; _PRES_OUT=""
+    _PRES_TMPDIR=""; _PRES_OUT_FIFO=""; _PRES_ERR_FIFO=""
+    _PRES_MODE=sequential; _PRES_ACTIVE=false
 }
+
 _presentation_start_engine() {
     command -v python3 >/dev/null 2>&1 || return 1
     [[ -t 0 && -t 1 && -r /dev/tty && -w /dev/tty ]] || return 1
     python3 -c 'import curses; curses.setupterm()' </dev/tty >/dev/null 2>&1 || return 1
     _PRES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-presentation.XXXXXX")" || return 1
     _PRES_ENGINE="$_PRES_TMPDIR/renderer.py"
-    _PRES_OUT_FIFO="$_PRES_TMPDIR/stdout"
-    _PRES_ERR_FIFO="$_PRES_TMPDIR/stderr"
+    _PRES_OUT_FIFO="$_PRES_TMPDIR/stdout"; _PRES_ERR_FIFO="$_PRES_TMPDIR/stderr"
     mkfifo "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO" || { _presentation_engine_abort; return 1; }
     _presentation_engine_source > "$_PRES_ENGINE" || { _presentation_engine_abort; return 1; }
     coproc _CSNG_PRESENTATION_ENGINE { python3 "$_PRES_ENGINE" "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO"; }
     _PRES_PID=$_CSNG_PRESENTATION_ENGINE_PID
-    _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}
-    _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
+    _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}; _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
     [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || { _presentation_engine_abort; return 1; }
     local ready=""
     IFS= read -r -t 5 ready <&"$_PRES_OUT" || { _presentation_engine_abort; return 1; }
     [[ "$ready" == READY ]] || { _presentation_engine_abort; return 1; }
-    _PRES_MODE=ncurses
-    _PRES_ACTIVE=true
+    _PRES_MODE=ncurses; _PRES_ACTIVE=true
 }
 
-# Detection only. No package installation or host modification is performed.
 presentation_init() {
-    _PRES_MODE=sequential
-    _PRES_ACTIVE=false
+    _PRES_MODE=sequential; _PRES_ACTIVE=false
     if _presentation_start_engine; then
-        exec {_PRES_SAVED_STDOUT}>&1
-        exec {_PRES_SAVED_STDERR}>&2
-        exec >"$_PRES_OUT_FIFO"
-        exec 2>"$_PRES_ERR_FIFO"
-        printf '%s\n' "Enhanced presentation enabled (ncurses)."
+        exec {_PRES_SAVED_STDOUT}>&1; exec {_PRES_SAVED_STDERR}>&2
+        exec >"$_PRES_OUT_FIFO"; exec 2>"$_PRES_ERR_FIFO"
         return 0
     fi
-    printf '%s\n' "Enhanced presentation unavailable; using standard sequential output."
-    printf '%s\n' "To enable enhanced presentation, install the missing dependency with:"
-    printf '%s\n' "  apt install python3-curses"
     return 1
 }
 
+presentation_header() {
+    [[ "$_PRES_MODE" == ncurses ]] || return 1
+    _presentation_send "HEADER $(_presentation_encode "${1:-}") $(_presentation_encode "${2:-}")"
+}
 presentation_write() {
-    local panel="${1:-main}"
-    shift || true
-    local value="$*"
+    local panel="${1:-main}"; shift || true
+    [[ "$_PRES_MODE" == ncurses ]] || return 1
     case "$panel" in
-        header)
-            if [[ "$_PRES_MODE" == ncurses ]]; then
-                _presentation_send "HEADER $(_presentation_encode "${1:-}") $(_presentation_encode "${2:-}")"
-            else
-                printf '%s\n' "$value"
-            fi ;;
-        main|diagnostics)
-            if [[ "$_PRES_MODE" == ncurses ]]; then
-                _presentation_send "WRITE $panel $(_presentation_encode "$value")"
-            elif [[ "$panel" == diagnostics ]]; then
-                printf '%s\n' "$value" >&2
-            else
-                printf '%s\n' "$value"
-            fi ;;
-        *) printf 'presentation_write: unknown panel: %s\n' "$panel" >&2; return 2 ;;
+        main|diagnostics) _presentation_send "WRITE $panel $(_presentation_encode "$*")" ;;
+        *) return 2 ;;
     esac
 }
-
-presentation_header() {
-    local left="${1:-}" right="${2:-}"
-    if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "HEADER $(_presentation_encode "$left") $(_presentation_encode "$right")"
-    else
-        printf '%s\n' "$left"
-        [[ -n "$right" ]] && printf '%s\n' "$right"
-    fi
-}
-
-header_info() {
-    local app="${APP:-${1:-}}" caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}" banner_file=""
-    local -a banner_lines=()
-    [[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
-    if command -v figlet >/dev/null 2>&1; then
-        mapfile -t banner_lines < <(figlet -w 100 "$app")
-    else
-        if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
-            banner_file="$CSNG_CORE_ROOT/../csng/headers/$app"
-            [[ -r "$banner_file" ]] || banner_file="$CSNG_CORE_ROOT/csng/headers/$app"
-        fi
-        if [[ -n "$banner_file" && -r "$banner_file" ]]; then
-            mapfile -t banner_lines < "$banner_file"
-        else
-            banner_lines=("CS Next-Gen")
-        fi
-    fi
-    presentation_header "$(printf '%s\n' "${banner_lines[@]}")" "${APP_DESC:-}"
-}
-
 presentation_side() {
-    [[ -n "${1:-}" ]] || return 2
-    if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "SIDE $(_presentation_encode "$1") $(_presentation_encode "${2:-}")"
-    else
-        printf '%s: %s\n' "$1" "${2:-}"
-    fi
+    [[ -n "${1:-}" && "$_PRES_MODE" == ncurses ]] || return 1
+    _presentation_send "SIDE $(_presentation_encode "$1") $(_presentation_encode "${2:-}")"
 }
-
-presentation_diagnostics() {
-    case "${1:-}" in on|enable|true|yes|off|disable|false|no) return 0 ;; *) return 2 ;; esac
-}
-
 presentation_progress() {
     local value="${1:-0}" label="${2:-Progress}"
     [[ "$value" =~ ^[0-9]+$ ]] || return 2
     (( value > 100 )) && value=100
-    _PRES_PROGRESS=$value
-    _PRES_PROGRESS_LABEL=$label
     [[ "$_PRES_MODE" == ncurses ]] && _presentation_send "PROGRESS $value $(_presentation_encode "$label")"
 }
-
-presentation_status_start() {
-    local value="⠋  ${3:-}"
-    _PRES_STATUS_ACTIVE=true
-    if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "WRITE main $(_presentation_encode "$value")"
-    else
-        printf '%s\n' "$value"
-    fi
-}
-
-presentation_status_complete() {
-    local value="${2:-}${3:-}"
-    presentation_status_stop
-    if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "WRITE main $(_presentation_encode "$value")"
-    else
-        printf '%s\n' "$value"
-    fi
-    _PRES_STATUS_ACTIVE=false
-}
-
+presentation_diagnostics() { return 0; }
+presentation_status_start() { :; }
+presentation_status_complete() { :; }
 presentation_status_stop() { :; }
-presentation_status_remove() { _PRES_STATUS_ACTIVE=false; }
-
-presentation_prompt() {
-    local prompt="${1:-}" response encoded
-    if [[ "$_PRES_MODE" == ncurses ]]; then
-        local mode="${2:-}"
-        _presentation_send "PROMPT $(_presentation_encode "$prompt") $mode" || return 1
-        IFS=' ' read -r response encoded <&"$_PRES_OUT" || return 1
-        if [[ "$response" == ENGINE_ERROR ]]; then
-            printf 'Presentation engine error: %s\n' "$(printf '%s' "$encoded" | base64 -d)" >&"$_PRES_SAVED_STDERR"
-            return 1
-        fi
-        [[ "$response" == INPUT ]] || return 1
-        REPLY="$(printf '%s' "$encoded" | base64 -d)"
-    else
-        read -r -p "$prompt" REPLY
-    fi
-}
-
-presentation_prompt_append() { presentation_write main "$*"; }
+presentation_status_remove() { :; }
+presentation_prompt() { return 1; }
+presentation_prompt_append() { :; }
 presentation_prompt_cancel() { :; }
 presentation_refresh() { :; }
 
@@ -492,17 +296,8 @@ presentation_close() {
         eval "exec ${_PRES_OUT}<&-" 2>/dev/null || true
     fi
     [[ -n "$_PRES_TMPDIR" ]] && rm -rf "$_PRES_TMPDIR"
-    _PRES_ENGINE=""
-    _PRES_PID=""
-    _PRES_IN=""
-    _PRES_OUT=""
-    _PRES_MODE=sequential
-    _PRES_ACTIVE=false
-    _PRES_SAVED_STDOUT=""
-    _PRES_SAVED_STDERR=""
-    _PRES_CAPTURE_OUT_PID=""
-    _PRES_CAPTURE_ERR_PID=""
-    _PRES_TMPDIR=""
-    _PRES_OUT_FIFO=""
-    _PRES_ERR_FIFO=""
+    _PRES_ENGINE=""; _PRES_PID=""; _PRES_IN=""; _PRES_OUT=""
+    _PRES_MODE=sequential; _PRES_ACTIVE=false
+    _PRES_SAVED_STDOUT=""; _PRES_SAVED_STDERR=""; _PRES_TMPDIR=""
+    _PRES_OUT_FIFO=""; _PRES_ERR_FIFO=""
 }
