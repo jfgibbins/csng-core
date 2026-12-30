@@ -268,7 +268,7 @@ presentation_refresh() { :; }
 presentation_close() {
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send QUIT || true
-        exec { _PRES_IN}>&- 2>/dev/null || true
+        eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
     fi
     [[ -n "$_PRES_ENGINE" ]] && rm -f "$_PRES_ENGINE"
