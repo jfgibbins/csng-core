@@ -14,9 +14,9 @@ _CSNG_BUILD_UI_LOADED=1
 # Implemented with custom CSNG source file
 _csng_source_repo_file core core/lib/message.func || return $?
 _CSNG_LOADED_MODULES+=(core/lib/message.func)
-# Shared script presentation functions
-_csng_source_repo_file core core/lib/presentation.func || return $?
-_CSNG_LOADED_MODULES+=(core/lib/presentation.func)
+# Ncurses terminal window
+_csng_source_repo_file core core/lib/ncurses.func || return $?
+_CSNG_LOADED_MODULES+=(core/lib/ncurses.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_repo_file core core/core.func || return $?
 _CSNG_LOADED_MODULES+=(core/core.func)
@@ -56,8 +56,8 @@ maxkeys_check() {
 # 4. Initialize terminal presentation
 # ==============================================================================
 
-# Select split presentation or retain sequential terminal output.
-presentation_init || true
+# Register the ncurses window for final rendering when the script exits.
+ncurses_init
 
 # ==============================================================================
 # 3. Source validation, defaults, advanced UI, and menu modules
