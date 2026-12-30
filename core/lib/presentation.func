@@ -701,25 +701,20 @@ presentation_close() {
 }
 
 # Resolve the legacy script header call into presentation content.
-# The script continues to call header_info "$APP"; presentation owns layout/output.
+# The compatibility call supplies values; presentation owns all header output.
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file=""
+	local scripts_root="" banner_file="" banner
 	local -a banner_lines=()
 
-	if [[ -z "$app" ]]; then
-		app="$(basename -- "$caller" .sh)"
-	fi
-
+	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
 	if command -v figlet > /dev/null 2>&1; then
 		mapfile -t banner_lines < <(figlet -w "${_PRES_BANNER_WIDTH:-100}" "$app")
 	else
 		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
 		fi
-
-		# Prefer a script-repository banner over a core-repository banner.
 		if [[ -n "$scripts_root" ]]; then
 			for banner_file in \
 				"$scripts_root/vars/community-scripts/headers/$app" \
@@ -736,7 +731,6 @@ header_info() {
 				banner_file=""
 			done
 		fi
-
 		if [[ -n "$banner_file" ]]; then
 			mapfile -t banner_lines < "$banner_file"
 		else
@@ -744,81 +738,29 @@ header_info() {
 		fi
 	fi
 
-	local banner
 	printf -v banner '%s\n' "${banner_lines[@]}"
-	banner="${banner%}"
+	banner="${banner%$'\n'}"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
 
-# Compose the left banner and right description as separate header columns.
-# Both values may contain multiple lines. The same composed rows are sent to
-# the split header pane or printed sequentially by presentation_write.
+# Render independent left and right header columns through the presentation
+# header writer. In sequential mode presentation_write prints the same rows.
 presentation_header() {
 	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
-	local left_line right_line left_width right_width left_max=0 padding i count
+	local left_line right_line padding i count left_width
 	local -a left_lines=() right_lines=()
 	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
 	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
 	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
-	for left_line in "${left_lines[@]}"; do
-		(("${#left_line}" > left_max)) && left_max="${#left_line}"
-	done
-	for right_line in "${right_lines[@]}"; do
-		(("${#right_line}" > right_max)) && right_max="${#right_line}"
-	done
-	# Keep a clear gutter between the banner and description. If the supplied
-	# description is wider than the available right column, retain its text.
-		count="${#left_lines[@]}"
-	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
-	for ((i=0; i<count; i++)); do
-		left_line="${left_lines[i]:-}"
-		right_line="${right_lines[i]:-}"
-		left_width="${#left_line}"
-		right_width="${#right_line}"
-		padding=$((width - left_width - right_width))
-		if [[ -n "$right_line" ]] && ((padding >= 2)); then
-			printf -v right_line '%*s%s' "$padding" '' "$right_line"
-		fi
-		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
-		presentation_write header "${left_line}${right_line}"
-	done
-}
-\n'}"
-	presentation_header "$banner" "${APP_DESC:-}"
-}
-
-# Compose the left banner and right description as separate header columns.
-# Both values may contain multiple lines. The same composed rows are sent to
-# the split header pane or printed sequentially by presentation_write.
-presentation_header() {
-	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
-	local left_line right_line left_width right_width left_max=0 right_max=0 padding i count
-	local -a left_lines=() right_lines=()
-	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
-	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
-	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
-	for left_line in "${left_lines[@]}"; do
-		(("${#left_line}" > left_max)) && left_max="${#left_line}"
-	done
-	for right_line in "${right_lines[@]}"; do
-		(("${#right_line}" > right_max)) && right_max="${#right_line}"
-	done
-	# Keep a clear gutter between the banner and description. If the supplied
-	# description is wider than the available right column, retain its text.
-	local right_column=$((width - left_max - 2))
-	((right_column < 1)) && right_column="$right_max"
 	count="${#left_lines[@]}"
 	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
 	for ((i=0; i<count; i++)); do
 		left_line="${left_lines[i]:-}"
 		right_line="${right_lines[i]:-}"
 		left_width="${#left_line}"
-		right_width="${#right_line}"
-		padding=$((width - left_width - right_width))
+		padding=$((width - left_width - ${#right_line}))
 		if [[ -n "$right_line" ]] && ((padding >= 2)); then
 			printf -v right_line '%*s%s' "$padding" '' "$right_line"
-		elif [[ -n "$right_line" ]] && ((left_width + 2 < width)); then
-			printf -v right_line '%*s%s' "$((width - left_width - right_width))" '' "$right_line"
 		fi
 		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
 		presentation_write header "${left_line}${right_line}"
