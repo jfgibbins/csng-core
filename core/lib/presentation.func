@@ -508,36 +508,36 @@ presentation_status_remove() {
 }
 
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
+# Write an interactive prompt as a temporary main-panel overlay.
+# Stream readers keep recording output, but cannot redraw the frame until input ends.
 presentation_prompt() {
 	local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
 	local header_height body_top footer_top body_bottom body_height main_height
-	local count start row col main_width diag_height=0 last_line plain_line line temp
+	local count main_width diag_height=0 line plain_line prompt_row prompt_count available_height i col
 
 	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
 
-	# Freeze asynchronous redraws before changing the shared main transcript.
 	: > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
-
-	# Stream readers have private shell state. Derive the active layout from
-	# their shared transcripts and reload the main panel before positioning input.
-	[[ -s "$_PRES_DIAG_TRANSCRIPT" ]] && _PRES_DIAG_ENABLED=true
+	[[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]] && _PRES_DIAG_ENABLED=true
 	if [[ -n "$_PRES_HEADER_TRANSCRIPT" && -f "$_PRES_HEADER_TRANSCRIPT" ]]; then
 		_PRES_HEADER_LINES=()
 		mapfile -t _PRES_HEADER_LINES < "$_PRES_HEADER_TRANSCRIPT"
 	fi
 
+	_PRES_PROMPT_LINE="$prompt"
+	_PRES_PROMPT_REPLACE_STATUS=false
 	if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
-		temp="${_PRES_MAIN_TRANSCRIPT}.status"
-		{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$prompt"; } > "$temp" || return 1
-		mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
-	else
-		printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
+		_PRES_PROMPT_REPLACE_STATUS=true
 	fi
 
 	_PRES_MAIN_LINES=()
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		_presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 	done < "$_PRES_MAIN_TRANSCRIPT"
+	if [[ "$_PRES_PROMPT_REPLACE_STATUS" == true && ${#_PRES_MAIN_LINES[@]} -gt 0 ]]; then
+		unset '_PRES_MAIN_LINES[${#_PRES_MAIN_LINES[@]}-1]'
+		_PRES_MAIN_LINES=("${_PRES_MAIN_LINES[@]}")
+	fi
 
 	header_height=${#_PRES_HEADER_LINES[@]}
 	body_top=$((header_height + _PRES_HEADER_OFFSET))
@@ -550,35 +550,42 @@ presentation_prompt() {
 		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
 	fi
 	main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
-	count=${#_PRES_MAIN_LINES[@]}
-	((count > 0 && main_height > 0)) || return 0
+	((main_height > 1)) || return 0
 
-	# Repaint the main panel from the shared transcript, then put the cursor
-	# at the end of the prompt in that panel (not in the diagnostics panel).
-	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
-	start=$((count - main_height))
-	((start < 0)) && start=0
-	row=$((body_top + count - start - 1))
-	last_line="${_PRES_MAIN_LINES[count - 1]}"
-	plain_line="$(printf '%s' "$last_line" | sed $'s/\033\[[0-9;]*[[:alpha:]]//g')"
+	local -a prompt_lines=()
+	_presentation_append_wrapped prompt_lines "$main_height" "$main_width" "$prompt"
+	prompt_count=${#prompt_lines[@]}
+	((prompt_count < main_height)) || prompt_count=$((main_height - 1))
+	available_height=$((main_height - prompt_count))
+	count=${#_PRES_MAIN_LINES[@]}
+	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$available_height" 1 "$main_width"
+	prompt_row=$((body_top + count))
+	((prompt_row > body_top + available_height)) && prompt_row=$((body_top + available_height))
+	for ((i=0; i<prompt_count; i++)); do
+		_presentation_put "$((prompt_row + i))" 1 "$main_width" "${prompt_lines[i]}"
+	done
+	plain_line="$(printf '%s' "${prompt_lines[prompt_count-1]:-$prompt}" | sed $'s/\033\[[0-9;]*[[:alpha:]]//g')"
 	col=$(($(printf '%s' "$plain_line" | wc -m) + 1))
 	((col > main_width)) && col=$main_width
-	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
+	printf '\033[%d;%dH\033[?25h' "$((prompt_row + prompt_count - 1))" "$col" > /dev/tty
 }
+
 # Append a completed interactive response to the prompt already in the main panel.
 # The caller supplies only display-safe text (password callers pass the mask).
+# Append the completed interactive prompt and response after all output captured during input.
 presentation_prompt_append() {
-	local value="$*" last temp
+	local value="$*" temp
 	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
-	last="$(tail -n 1 "$_PRES_MAIN_TRANSCRIPT")"
 	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
-	sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
-	printf '%s%s\n' "$last" "$value" >> "$temp"
-	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT"
-	_PRES_MAIN_LINES=()
-	while IFS= read -r last || [[ -n "$last" ]]; do
-		_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$last"
-	done < "$_PRES_MAIN_TRANSCRIPT"
+	if [[ "${_PRES_PROMPT_REPLACE_STATUS:-false}" == true ]]; then
+		sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+	else
+		cat "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+	fi
+	printf '%s%s\n' "${_PRES_PROMPT_LINE:-}" "$value" >> "$temp"
+	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
+	_PRES_PROMPT_LINE=""
+	_PRES_PROMPT_REPLACE_STATUS=false
 	rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
 	_presentation_redraw
 }
