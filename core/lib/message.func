@@ -49,6 +49,13 @@ formatting() {
 	TAB3="      "
 }
 
+# Keep spinner colors separate from the message severity palette.
+# This mirrors the original CS terminal definitions.
+color_spinner() {
+	printf -v CS_YW '\033[33m'
+	printf -v CS_YWB '\033[93m'
+	printf -v CS_CL '\033[m'
+}
 icons() {
 	CM="${TAB}✔️${TAB}"
 	CROSS="${TAB}✖️${TAB}"
@@ -211,6 +218,15 @@ spinner() {
 		printf "\r\033[2K%s %b" "${CS_YWB}${chars[$index]}${CS_CL}" "${CS_YWB}${msg}${CS_CL}"
 		sleep 0.1 2> /dev/null || command sleep 0.1 2> /dev/null || break
 	done
+}
+
+# Start the original CS spinner and retain its PID for stop_spinner().
+_msg_spinner_start() {
+	local pid
+	spinner &
+	pid=$!
+	_MSG_SPINNER_PIDS+=("$pid")
+	SPINNER_PID="$pid"
 }
 
 stop_spinner() {
