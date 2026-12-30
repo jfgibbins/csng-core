@@ -41,7 +41,6 @@ _PRES_DIAG_TRANSCRIPT=""
 _PRES_HEADER_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
-_PRES_APPENDED_LINES=0
 
 _presentation_dimensions() {
 	local size
@@ -89,7 +88,6 @@ _presentation_append_wrapped() {
 			first = 0
 		}
 	}')
-	_PRES_APPENDED_LINES=${#wrapped[@]}
 	lines+=("${wrapped[@]}")
 	while ((${#lines[@]} > max_lines)); do
 		unset 'lines[0]'
@@ -303,7 +301,7 @@ _presentation_stream() {
 		fi
 
 		# The first diagnostic opens the lower panel and changes the layout.
-		# All later stream updates touch only the rows affected in that panel.
+		# Later stream updates redraw only the panel receiving the new output.
 		if [[ "$panel" == diagnostics && "$diag_was_enabled" != true ]]; then
 			_presentation_redraw
 		else
