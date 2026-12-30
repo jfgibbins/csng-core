@@ -95,6 +95,16 @@ _presentation_append_wrapped() {
 	done
 }
 
+
+_presentation_load_wrapped() {
+	local array_name="$1" transcript="$2" max_lines="$3" width="$4" line
+	local -n target="$array_name"
+	target=()
+	[[ -n "$transcript" && -f "$transcript" ]] || return 0
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		_presentation_append_wrapped "$array_name" "$max_lines" "$width" "$line"
+	done < "$transcript"
+}
 _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	((width > 0)) || return 0
@@ -147,21 +157,13 @@ _presentation_redraw() {
 	local side_width=$((cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))
 	local main_width=$((cols - side_width - _PRES_BORDER_WIDTH))
 	if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-		_PRES_MAIN_LINES=()
-		while IFS= read -r line || [[ -n "$line" ]]; do
-			_presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$main_width" "$line"
-		done < "$_PRES_MAIN_TRANSCRIPT"
+			_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$rows" "$main_width"
 	fi
 
 	# Restore diagnostics from their shared transcript before every redraw.
 	# The stderr stream reader owns a separate process and its array changes
 	# are not visible to this shell or the stdout reader.
-	_PRES_DIAG_LINES=()
-	if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
-		while IFS= read -r line || [[ -n "$line" ]]; do
-			_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$cols" "$line"
-		done < "$_PRES_DIAG_TRANSCRIPT"
-	fi
+	_presentation_load_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_TRANSCRIPT" "$_PRES_DIAG_HEIGHT" "$cols"
 	local side_left=$((main_width + _PRES_PANEL_GAP + _PRES_BORDER_WIDTH))
 	local header_height=${#_PRES_HEADER_LINES[@]} footer_height=$_PRES_FOOTER_HEIGHT diag_height=0
 	local body_top=$((header_height + _PRES_HEADER_OFFSET))
@@ -235,19 +237,9 @@ _presentation_render_stream_panel() {
 	if [[ "$panel" == diagnostics ]]; then
 		[[ "$_PRES_DIAG_ENABLED" == true || -s "$_PRES_DIAG_TRANSCRIPT" ]] || return 0
 		_PRES_DIAG_ENABLED=true
-		_PRES_DIAG_LINES=()
-		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
-			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
-			done < "$_PRES_DIAG_TRANSCRIPT"
-		fi
+		_presentation_load_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_TRANSCRIPT" "$_PRES_DIAG_HEIGHT" "$_PRES_COLS"
 	else
-		_PRES_MAIN_LINES=()
-		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
-			done < "$_PRES_MAIN_TRANSCRIPT"
-		fi
+		_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))"
 	fi
 
 	local header_height=${#_PRES_HEADER_LINES[@]}
@@ -494,10 +486,7 @@ presentation_prompt() {
 		_PRES_PROMPT_REPLACE_STATUS=true
 	fi
 
-	_PRES_MAIN_LINES=()
-	while IFS= read -r line || [[ -n "$line" ]]; do
-		_presentation_append_wrapped _PRES_MAIN_LINES "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
-	done < "$_PRES_MAIN_TRANSCRIPT"
+	_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$rows" "$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))"
 	if [[ "$_PRES_PROMPT_REPLACE_STATUS" == true && ${#_PRES_MAIN_LINES[@]} -gt 0 ]]; then
 		unset "_PRES_MAIN_LINES[$((${#_PRES_MAIN_LINES[@]} - 1))]"
 		_PRES_MAIN_LINES=("${_PRES_MAIN_LINES[@]}")
@@ -637,18 +626,8 @@ presentation_close() {
 		fi
 
 		# Keep stdout in the main panel and stderr in diagnostics.
-		_PRES_MAIN_LINES=()
-		_PRES_DIAG_LINES=()
-		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
-			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
-			done < "$_PRES_MAIN_TRANSCRIPT"
-		fi
-		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
-			while IFS= read -r line || [[ -n "$line" ]]; do
-				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
-			done < "$_PRES_DIAG_TRANSCRIPT"
-		fi
+		_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))"
+		_presentation_load_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_TRANSCRIPT" "$_PRES_DIAG_HEIGHT" "$_PRES_COLS"
 		# Render the completed frame while both stream transcripts remain
 		# available to _presentation_redraw.
 		_presentation_redraw
