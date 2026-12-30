@@ -746,6 +746,6 @@ header_info() {
 	fi
 
 	for line in "${banner_lines[@]}"; do
-		presentation_write header "$line"
+		presentation_write header "${BBL}${line}${CL}"
 	done
 }
