@@ -229,11 +229,6 @@ _presentation_redraw() {
 	fi
 
 	_presentation_rule "$((footer_top - _PRES_RULE_OFFSET))" 1 "$cols" "═"
-	# In the main-only layout, the footer rule also closes the vertical
-	# divider between the main and side panels.
-	if [[ "$_PRES_DIAG_ENABLED" != true ]]; then
-		_presentation_put "$((footer_top - _PRES_RULE_OFFSET))" "$((main_width + _PRES_BORDER_WIDTH))" 1 "╩"
-	fi
 	local bar_width=$((cols - _PRES_PROGRESS_LABEL_WIDTH))
 	local filled=$((bar_width * _PRES_PROGRESS / _PRES_PROGRESS_MAX))
 	local bar=""
@@ -514,48 +509,41 @@ presentation_status_remove() {
 
 # Write an interactive prompt into the main panel and place the terminal cursor after it.
 presentation_prompt() {
-	local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
-	local header_height body_top footer_top body_bottom body_height main_height
-	local count start row col main_width diag_height=0 last_line status_temp
+  local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
+  local header_height body_top footer_top body_bottom body_height main_height
+  local count start row col main_width diag_height=0 last_line
 
-	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
+  [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
+  # Draw the prompt before freezing the frame. Once the marker exists,
+  # asynchronous redraws are deferred until the input has completed.
+  if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
+    _presentation_status_write "$prompt"
+  else
+    presentation_write main "$prompt"
+  fi
+  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
 
-	# Freeze asynchronous redraws before changing the transcript. Then force a
-	# complete frame so the prompt is visible before the terminal read begins.
-	: > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
-	if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
-		status_temp="${_PRES_MAIN_TRANSCRIPT}.status"
-		{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$prompt"; } > "$status_temp" || return 1
-		mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
-		_PRES_STATUS_ACTIVE=false
-	else
-		printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
-	fi
-	_presentation_redraw force
-
-	header_height=${#_PRES_HEADER_LINES[@]}
-	body_top=$((header_height + _PRES_HEADER_OFFSET))
-	footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
-	body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
-	body_height=$((body_bottom - body_top + 1))
-	main_height=$body_height
-	if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
-		diag_height=$_PRES_DIAG_HEIGHT
-		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
-	fi
-	main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
-	count=${#_PRES_MAIN_LINES[@]}
-	((count > 0 && main_height > 0)) || return 0
-	start=$((count - main_height))
-	((start < 0)) && start=0
-	row=$((body_top + count - start - 1))
-	last_line="${_PRES_MAIN_LINES[count - 1]}"
-	col=$(("${#last_line}" + 1))
-	((col > main_width)) && col=$main_width
-	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
+  header_height=${#_PRES_HEADER_LINES[@]}
+  body_top=$((header_height + _PRES_HEADER_OFFSET))
+  footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
+  body_bottom=$((footer_top - _PRES_FOOTER_OFFSET))
+  body_height=$((body_bottom - body_top + 1))
+  main_height=$body_height
+  if [[ "$_PRES_DIAG_ENABLED" == true ]]; then
+    diag_height=$_PRES_DIAG_HEIGHT
+    main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
+  fi
+  main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
+  count=${#_PRES_MAIN_LINES[@]}
+  ((count > 0 && main_height > 0)) || return 0
+  start=$((count - main_height))
+  ((start < 0)) && start=0
+  row=$((body_top + count - start - 1))
+  last_line="${_PRES_MAIN_LINES[count - 1]}"
+  col=$(("${#last_line}" + 1))
+  ((col > main_width)) && col=$main_width
+  printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
 }
-# Append a completed interactive response to the prompt already in the main panel.
-# The caller supplies only display-safe text (password callers pass the mask).
 presentation_prompt_append() {
 	local value="$*" last temp
 	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
