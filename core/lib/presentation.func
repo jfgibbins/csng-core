@@ -4,7 +4,7 @@
 # PRESENTATION.FUNC — NCURSES PRESENTATION
 # ==============================================================================
 
-[[ -n "\${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
+[[ -n "${_CSNG_PRESENTATION_LOADED:-}" ]] && return 0
 _CSNG_PRESENTATION_LOADED=1
 
 # Greenfield renderer: Bash owns application logic; one Python curses process
@@ -129,12 +129,12 @@ _presentation_start_engine() {
     command -v python3 >/dev/null 2>&1 || return 1
     [[ -t 0 && -t 1 && -r /dev/tty && -w /dev/tty ]] || return 1
     python3 -c 'import curses; curses.setupterm()' </dev/tty >/dev/null 2>&1 || return 1
-    _PRES_ENGINE="$(mktemp "\${TMPDIR:-/tmp}/csng-presentation.XXXXXX.py")" || return 1
+    _PRES_ENGINE="$(mktemp "${TMPDIR:-/tmp}/csng-presentation.XXXXXX.py")" || return 1
     _presentation_engine_source > "$_PRES_ENGINE" || return 1
     coproc _CSNG_PRESENTATION_ENGINE { python3 "$_PRES_ENGINE"; }
     _PRES_PID=$_CSNG_PRESENTATION_ENGINE_PID
-    _PRES_IN=\${_CSNG_PRESENTATION_ENGINE[1]}
-    _PRES_OUT=\${_CSNG_PRESENTATION_ENGINE[0]}
+    _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}
+    _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
     [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || return 1
     _PRES_MODE=ncurses
     _PRES_ACTIVE=true
@@ -155,7 +155,7 @@ presentation_init() {
 }
 
 presentation_write() {
-    local panel="\${1:-main}"
+    local panel="${1:-main}"
     shift || true
     local value="$*"
     case "$panel" in
@@ -178,19 +178,19 @@ presentation_write() {
 }
 
 presentation_header() {
-    local value="\${1:-}"
-    [[ -n "\${2:-}" ]] && value+=$'\n'"$2"
+    local value="${1:-}"
+    [[ -n "${2:-}" ]] && value+=$'\n'"$2"
     presentation_write header "$value"
 }
 
 header_info() {
-    local app="\${APP:-\${1:-}}" caller="\${BASH_SOURCE[1]:-\${BASH_SOURCE[0]}}" banner_file=""
+    local app="${APP:-${1:-}}" caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}" banner_file=""
     local -a banner_lines=()
     [[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
     if command -v figlet >/dev/null 2>&1; then
         mapfile -t banner_lines < <(figlet -w 100 "$app")
     else
-        if [[ -n "\${CSNG_CORE_ROOT:-}" ]]; then
+        if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
             banner_file="$CSNG_CORE_ROOT/../csng/headers/$app"
             [[ -r "$banner_file" ]] || banner_file="$CSNG_CORE_ROOT/csng/headers/$app"
         fi
@@ -200,24 +200,24 @@ header_info() {
             banner_lines=("CS Next-Gen")
         fi
     fi
-    presentation_header "$(printf '%s\n' "\${banner_lines[@]}")" "\${APP_DESC:-}"
+    presentation_header "$(printf '%s\n' "${banner_lines[@]}")" "${APP_DESC:-}"
 }
 
 presentation_side() {
-    [[ -n "\${1:-}" ]] || return 2
+    [[ -n "${1:-}" ]] || return 2
     if [[ "$_PRES_MODE" == ncurses ]]; then
-        _presentation_send "SIDE $(_presentation_encode "$1") $(_presentation_encode "\${2:-}")"
+        _presentation_send "SIDE $(_presentation_encode "$1") $(_presentation_encode "${2:-}")"
     else
-        printf '%s: %s\n' "$1" "\${2:-}"
+        printf '%s: %s\n' "$1" "${2:-}"
     fi
 }
 
 presentation_diagnostics() {
-    case "\${1:-}" in on|enable|true|yes|off|disable|false|no) return 0 ;; *) return 2 ;; esac
+    case "${1:-}" in on|enable|true|yes|off|disable|false|no) return 0 ;; *) return 2 ;; esac
 }
 
 presentation_progress() {
-    local value="\${1:-0}" label="\${2:-Progress}"
+    local value="${1:-0}" label="${2:-Progress}"
     [[ "$value" =~ ^[0-9]+$ ]] || return 2
     (( value > 100 )) && value=100
     _PRES_PROGRESS=$value
@@ -226,7 +226,7 @@ presentation_progress() {
 }
 
 presentation_status_start() {
-    local value="\${1:-}\${3:-}"
+    local value="${1:-}${3:-}"
     _PRES_STATUS_ACTIVE=true
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send "WRITE main $(_presentation_encode "$value")"
@@ -236,7 +236,7 @@ presentation_status_start() {
 }
 
 presentation_status_complete() {
-    local value="\${1:-}\${2:-}\${3:-}"
+    local value="${1:-}${2:-}${3:-}"
     presentation_status_stop
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send "WRITE main $(_presentation_encode "$value")"
@@ -250,7 +250,7 @@ presentation_status_stop() { :; }
 presentation_status_remove() { _PRES_STATUS_ACTIVE=false; }
 
 presentation_prompt() {
-    local prompt="\${1:-}" response encoded
+    local prompt="${1:-}" response encoded
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send "PROMPT $(_presentation_encode "$prompt")" || return 1
         IFS=' ' read -r response encoded <&"$_PRES_OUT" || return 1
