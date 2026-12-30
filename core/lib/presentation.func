@@ -700,13 +700,12 @@ presentation_close() {
 	_PRES_ACTIVE=false
 }
 
-# Resolve the script identity and render its presentation header.
-# Identity precedence: APP environment, explicit argument, calling script name.
+# Resolve the legacy script header call into presentation content.
+# The script continues to call header_info "$APP"; presentation owns layout/output.
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file="" line description="${APP_DESC:-}" description_placed=false
-	local banner_width description_width padding_width header_width i
+	local scripts_root="" banner_file=""
 	local -a banner_lines=()
 
 	if [[ -z "$app" ]]; then
@@ -714,7 +713,7 @@ header_info() {
 	fi
 
 	if command -v figlet > /dev/null 2>&1; then
-		mapfile -t banner_lines < <(figlet -w "$_PRES_BANNER_WIDTH" "$app")
+		mapfile -t banner_lines < <(figlet -w "${_PRES_BANNER_WIDTH:-100}" "$app")
 	else
 		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
@@ -745,53 +744,44 @@ header_info() {
 		fi
 	fi
 
-	# Keep the application banner on the left and its supplied description
-	# on the right of the first header row. APP_DESC is intentionally optional.
-	if [[ -n "$description" && ${#banner_lines[@]} -gt 0 ]]; then
-		header_width="${_PRES_COLS:-${COLUMNS:-0}}"
-		[[ "$header_width" =~ ^[0-9]+$ ]] || header_width=0
-		banner_width="${#banner_lines[0]}"
-		description_width="${#description}"
-		padding_width=$((header_width - banner_width - description_width))
-		if ((padding_width >= 2)); then
-			printf -v line '%s%*s%s' "${BBL}${banner_lines[0]}${CL}" "$padding_width" '' "$description"
-			banner_lines[0]="$line"
-			description_placed=true
-		fi
-	fi
-
-	for ((i = 0; i < ${#banner_lines[@]}; i++)); do
-		line="${banner_lines[i]}"
-		if ((i == 0)) && [[ "$description_placed" == true ]]; then
-			presentation_write header "$line"
-		else
-			presentation_write header "${BBL}${line}${CL}"
-		fi
-	done
+	local banner
+	printf -v banner '%s\\n' "${banner_lines[@]}"
+	banner="${banner%$'\\n'}"
+	presentation_header "$banner" "${APP_DESC:-}"
 }
 
-
-# Render a two-sided header.
-# Args: left-side content, right-side content. Both sides may be multiline.
+# Compose the left banner and right description as separate header columns.
+# Both values may contain multiple lines. The same composed rows are sent to
+# the split header pane or printed sequentially by presentation_write.
 presentation_header() {
 	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
-	local left_line right_line left_width right_width padding i count
+	local left_line right_line left_width right_width left_max=0 right_max=0 padding i count
 	local -a left_lines=() right_lines=()
 	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
-	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
-	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
+	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\\n' "$left")
+	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\\n' "$right")
+	for left_line in "${left_lines[@]}"; do
+		(("${#left_line}" > left_max)) && left_max="${#left_line}"
+	done
+	for right_line in "${right_lines[@]}"; do
+		(("${#right_line}" > right_max)) && right_max="${#right_line}"
+	done
+	# Keep a clear gutter between the banner and description. If the supplied
+	# description is wider than the available right column, retain its text.
+	local right_column=$((width - left_max - 2))
+	((right_column < 1)) && right_column="$right_max"
 	count="${#left_lines[@]}"
 	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
 	for ((i=0; i<count; i++)); do
 		left_line="${left_lines[i]:-}"
 		right_line="${right_lines[i]:-}"
-		left_width=${#left_line}
-		right_width=${#right_line}
+		left_width="${#left_line}"
+		right_width="${#right_line}"
 		padding=$((width - left_width - right_width))
 		if [[ -n "$right_line" ]] && ((padding >= 2)); then
 			printf -v right_line '%*s%s' "$padding" '' "$right_line"
-		else
-			right_line=""
+		elif [[ -n "$right_line" ]] && ((left_width + 2 < width)); then
+			printf -v right_line '%*s%s' "$((width - left_width - right_width))" '' "$right_line"
 		fi
 		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
 		presentation_write header "${left_line}${right_line}"
