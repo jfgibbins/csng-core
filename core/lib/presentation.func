@@ -144,23 +144,49 @@ def run(stdscr):
             prompt = clean(dec(p[1]))
             mode = p[2] if len(p) > 2 else ""
             h, w = stdscr.getmaxyx()
-            put(h-1, 0, prompt, w, curses.A_BOLD)
+            hh = min(len(header), max(0, h-4))
+            top = hh + bool(hh)
+            body = max(1, h-top-2)
+            dh = min(len(diag), max(0, body//3))
+            mh = max(1, body-dh-(1 if dh else 0))
+            y = min(h-3, top+mh-1)
+            # Reserve the last main-panel row for the prompt; the footer
+            # remains dedicated to progress and is never used for input.
+            draw()
             x = min(len(prompt), max(0, w-1))
-            stdscr.move(h-1, x)
+            put(y, 0, prompt, w, curses.A_BOLD)
+            stdscr.move(y, x)
             stdscr.refresh()
             try:
                 if mode == "key":
                     key = stdscr.getch()
                     answer = bytes([key]) if 0 <= key <= 255 else str(key).encode()
                 else:
-                    if mode != "password":
-                        curses.echo()
-                    answer = stdscr.getstr(h-1, x, max(1, w-x-1))
+                    chars = []
+                    while True:
+                        key = stdscr.get_wch(y, min(w-1, x+len(chars)))
+                        if key in ("\\n", "\\r", curses.KEY_ENTER):
+                            break
+                        if key in (curses.KEY_BACKSPACE, "\\b", "\\x7f"):
+                            if chars:
+                                chars.pop()
+                                put(y, x, " " * max(1, w-x-1), max(1, w-x-1))
+                                put(y, x, "".join(chars), max(1, w-x-1))
+                                stdscr.move(y, min(w-1, x+len(chars)))
+                                stdscr.refresh()
+                            continue
+                        if isinstance(key, str) and key.isprintable() and len(chars) < max(0, w-x-1):
+                            chars.append(key)
+                            put(y, x, "".join(chars), max(1, w-x-1))
+                            stdscr.move(y, min(w-1, x+len(chars)))
+                            stdscr.refresh()
+                    answer = "".join(chars).encode("utf-8")
             except curses.error:
                 answer = b""
             finally:
                 curses.noecho()
             send("INPUT " + base64.b64encode(answer).decode())
+            draw()
         return False
     draw()
     streams = {out_fd: main, err_fd: diag}
