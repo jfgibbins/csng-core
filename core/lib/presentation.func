@@ -27,7 +27,9 @@ _presentation_send() {
 
 _presentation_engine_source() {
 cat <<'PYTHON'
-import base64, curses, locale, os, re, select, sys
+import base64, curses, locale, os, re, select, signal, sys
+# Survive Bash's coprocess SIGHUP so the final frame can be repainted after script exit.
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
 locale.setlocale(locale.LC_ALL, "")
 command_fd, response_fd = os.dup(0), os.dup(1)
 tty_fd = os.open("/dev/tty", os.O_RDWR)
@@ -197,10 +199,12 @@ finally:
                 h, w = final_size
                 size = os.get_terminal_size(fd)
                 if (size.lines, size.columns) == (h, w):
-                    os.write(fd, b"\x1b[?7l")
+                    # Repaint the captured frame after curses restores terminal mode.
+                    os.write(fd, b"\x1b[?7l\x1b[H\x1b[2J")
                     for y, line in enumerate(final_screen):
                         os.write(fd, ("\x1b["+str(y+1)+";1H"+line[:w].ljust(w)).encode("utf-8", "replace"))
                     os.write(fd, b"\x1b[?7h")
+                    # Leave the cursor at the bottom for the shell prompt.
                     os.write(fd, ("\x1b["+str(h)+";1H").encode())
             finally: os.close(fd)
         except OSError: pass
