@@ -516,19 +516,22 @@ presentation_status_remove() {
 presentation_prompt() {
 	local prompt="${1:-}" rows="$_PRES_ROWS" cols="$_PRES_COLS"
 	local header_height body_top footer_top body_bottom body_height main_height
-	local count start row col main_width diag_height=0 last_line
+	local count start row col main_width diag_height=0 last_line status_temp
 
 	[[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
 
-	# Render the prompt through the normal main-panel path before freezing
-	# asynchronous redraws for the duration of the terminal input.
+	# Freeze asynchronous redraws before changing the transcript. Then force a
+	# complete frame so the prompt is visible before the terminal read begins.
+	: > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
 	if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
-		_presentation_status_write "$prompt"
+		status_temp="${_PRES_MAIN_TRANSCRIPT}.status"
+		{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$prompt"; } > "$status_temp" || return 1
+		mv -f -- "$status_temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
 		_PRES_STATUS_ACTIVE=false
 	else
-		presentation_write main "$prompt"
+		printf '%s\\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
 	fi
-	: > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
+	_presentation_redraw force
 
 	header_height=${#_PRES_HEADER_LINES[@]}
 	body_top=$((header_height + _PRES_HEADER_OFFSET))
@@ -547,9 +550,186 @@ presentation_prompt() {
 	((start < 0)) && start=0
 	row=$((body_top + count - start - 1))
 	last_line="${_PRES_MAIN_LINES[count - 1]}"
-	col=$(("${#last_line}" + 1))
+	# Remove terminal styling sequences before calculating the cursor column.
+	col=$(printf '%s' "$last_line" | sed -E  to the prompt already in the main panel.
+# The caller supplies only display-safe text (password callers pass the mask).
+presentation_prompt_append() {
+	local value="$*" last temp
+	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
+	last="$(tail -n 1 "$_PRES_MAIN_TRANSCRIPT")"
+	temp="${_PRES_MAIN_TRANSCRIPT}.tmp"
+	sed '$d' "$_PRES_MAIN_TRANSCRIPT" > "$temp" || return 1
+	printf '%s%s\n' "$last" "$value" >> "$temp"
+	mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT"
+	_PRES_MAIN_LINES=()
+	while IFS= read -r last || [[ -n "$last" ]]; do
+		_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$last"
+	done < "$_PRES_MAIN_TRANSCRIPT"
+	rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
+	_presentation_redraw
+}
+
+# Release prompt rendering when an interactive read is interrupted.
+presentation_prompt_cancel() {
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" ]] && rm -f "${_PRES_MAIN_TRANSCRIPT}.prompt"
+	_presentation_redraw
+}
+
+# Set or replace a key/value entry in the right-hand information panel.
+presentation_side() {
+	local key="${1:-}" value="${2:-}" field
+	[[ -n "$key" ]] || return 2
+	_PRES_SIDE_VALUES["$key"]="$value"
+	_PRES_SIDE_LINES=()
+	for field in "${!_PRES_SIDE_VALUES[@]}"; do
+		_presentation_append_wrapped _PRES_SIDE_LINES "$_PRES_ROWS" "$((_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE))" "$field: ${_PRES_SIDE_VALUES[$field]}" "$((${#field} + 2))"
+	done
+	_presentation_redraw
+}
+
+# Enable or disable the independently buffered diagnostics panel.
+presentation_diagnostics() {
+	case "${1:-}" in
+		on | enable | true | yes) _PRES_DIAG_ENABLED=true ;;
+		off | disable | false | no)
+			# Diagnostics cannot be hidden again after the run has produced any.
+			if [[ -z "$_PRES_DIAG_TRANSCRIPT" || ! -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
+				_PRES_DIAG_ENABLED=false
+				_PRES_DIAG_LINES=()
+			else
+				_PRES_DIAG_ENABLED=true
+			fi
+			;;
+		*) return 2 ;;
+	esac
+	_presentation_layout
+	_presentation_redraw
+}
+
+# Args: percentage (0..100), optional footer label.
+presentation_progress() {
+	local value="${1:-0}"
+	_PRES_PROGRESS_LABEL="${2:-Progress}"
+	[[ "$value" =~ ^[0-9]+$ ]] || return 2
+	((value > _PRES_PROGRESS_MAX)) && value=$_PRES_PROGRESS_MAX
+	_PRES_PROGRESS="$value"
+	_presentation_redraw
+}
+
+# Recalculate after a resize. The caller owns SIGWINCH handling.
+presentation_refresh() {
+	local was_active="$_PRES_ACTIVE"
+	_presentation_layout
+	if [[ "$was_active" == true && "$_PRES_ACTIVE" != true ]]; then
+		printf '\033[?25h\033[%d;1H\n' "${_PRES_ROWS:-1}"
+	elif [[ "$was_active" != true && "$_PRES_ACTIVE" == true ]]; then
+		_presentation_redraw
+	else
+		_presentation_redraw
+	fi
+}
+
+# Restore cursor visibility and leave the terminal at the bottom of the layout.
+presentation_close() {
+	local line
+	presentation_status_stop
+	if [[ "$_PRES_ACTIVE" == true ]]; then
+		# Restore the original streams first so both readers receive EOF.
+		exec 1>&3 2>&4
+		exec 3>&- 4>&-
+
+		# Wait until all captured output has reached the transcript.
+		[[ -n "$_PRES_STDOUT_PID" ]] && wait "$_PRES_STDOUT_PID" 2> /dev/null || true
+		[[ -n "$_PRES_STDERR_PID" ]] && wait "$_PRES_STDERR_PID" 2> /dev/null || true
+
+		# The stream readers run in separate processes, so their variable
+		# changes do not reach this shell. Recover diagnostics visibility from
+		# the completed transcript before rebuilding the final screen.
+		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
+			_PRES_DIAG_ENABLED=true
+		fi
+
+		# Keep stdout in the main panel and stderr in diagnostics.
+		_PRES_MAIN_LINES=()
+		_PRES_DIAG_LINES=()
+		if [[ -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]]; then
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_MAIN_LINES "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
+			done < "$_PRES_MAIN_TRANSCRIPT"
+		fi
+		if [[ -n "$_PRES_DIAG_TRANSCRIPT" && -f "$_PRES_DIAG_TRANSCRIPT" ]]; then
+			while IFS= read -r line || [[ -n "$line" ]]; do
+				_presentation_append_wrapped _PRES_DIAG_LINES "$_PRES_DIAG_HEIGHT" "$_PRES_COLS" "$line"
+			done < "$_PRES_DIAG_TRANSCRIPT"
+		fi
+		# Render the completed frame while both stream transcripts remain
+		# available to _presentation_redraw.
+		_presentation_redraw
+
+		rm -f "$_PRES_MAIN_TRANSCRIPT" "$_PRES_DIAG_TRANSCRIPT" "$_PRES_HEADER_TRANSCRIPT"
+		_PRES_MAIN_TRANSCRIPT=""
+		_PRES_DIAG_TRANSCRIPT=""
+		_PRES_HEADER_TRANSCRIPT=""
+		# Leave the cursor at the start of the final terminal row for the shell prompt.
+		printf '\033[0m\033[?25h\033[%d;1H\033[2K' "$_PRES_ROWS" > /dev/tty
+		_PRES_STDOUT_PID=""
+		_PRES_STDERR_PID=""
+	fi
+	_PRES_ACTIVE=false
+}
+
+# Resolve the script identity and render its presentation header.
+# Identity precedence: APP environment, explicit argument, calling script name.
+header_info() {
+	local app="${APP:-${1:-}}"
+	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
+	local scripts_root="" banner_file="" line
+	local -a banner_lines=()
+
+	if [[ -z "$app" ]]; then
+		app="$(basename -- "$caller" .sh)"
+	fi
+
+	if command -v figlet > /dev/null 2>&1; then
+		mapfile -t banner_lines < <(figlet -w "$_PRES_BANNER_WIDTH" "$app")
+	else
+		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
+			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
+		fi
+
+		# Prefer a script-repository banner over a core-repository banner.
+		if [[ -n "$scripts_root" ]]; then
+			for banner_file in \
+				"$scripts_root/vars/community-scripts/headers/$app" \
+				"$scripts_root/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+		if [[ -z "$banner_file" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+			for banner_file in \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app" \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+
+		if [[ -n "$banner_file" ]]; then
+			mapfile -t banner_lines < "$banner_file"
+		else
+			banner_lines=("CS Next-Gen")
+		fi
+	fi
+
+	for line in "${banner_lines[@]}"; do
+		presentation_write header "$line"
+	done
+}
+s/\\033\\[[0-9;]*[[:alpha:]]//g' | wc -m)
+	col=$((col + 1))
 	((col > main_width)) && col=$main_width
-	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
+	printf '\\033[%d;%dH\\033[?25h' "$row" "$col" > /dev/tty
 }
 # Append a completed interactive response to the prompt already in the main panel.
 # The caller supplies only display-safe text (password callers pass the mask).
