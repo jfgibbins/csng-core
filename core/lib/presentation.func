@@ -49,7 +49,7 @@ err_fd = os.open(sys.argv[2], os.O_RDWR | os.O_NONBLOCK)
 def dec(s):
     return base64.b64decode(s).decode("utf-8", "replace")
 def clean(s):
-    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\\\))", "", s)
+    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", s)
 def send(s):
     os.write(response_fd, (s + "\n").encode())
 def run(stdscr):
@@ -183,14 +183,36 @@ def run(stdscr):
                 changed = True
         if changed:
             draw()
+stdscr = None
 try:
-    curses.wrapper(run)
+    stdscr = curses.initscr()
+    curses.noecho()
+    curses.cbreak()
+    stdscr.keypad(True)
+    run(stdscr)
 except Exception as exc:
     try:
         send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
     except Exception:
         pass
 finally:
+    if stdscr is not None:
+        try:
+            stdscr.keypad(False)
+        except curses.error:
+            pass
+        try:
+            curses.echo()
+        except curses.error:
+            pass
+        try:
+            curses.nocbreak()
+        except curses.error:
+            pass
+        try:
+            curses.endwin()
+        except curses.error:
+            pass
     os.close(out_fd)
     os.close(err_fd)
 PYTHON
