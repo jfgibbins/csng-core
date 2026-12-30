@@ -408,6 +408,12 @@ msg_password() {
 # Args: optional prompt (defaults to the standard continuation message).
 msg_pause() {
 	local prompt="${1:-Press any key to continue...}" key
+	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
+		stop_spinner
+		presentation_prompt "$prompt" key || return $?
+		presentation_status_remove
+		return 0
+	fi
 	msg_info "$prompt"
 	IFS= read -r -s -n 1 key < /dev/tty || {
 		local status=$?
