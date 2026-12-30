@@ -91,7 +91,7 @@ def run(stdscr):
                 put(row, w-1, "│", 1, curses.A_BOLD)
             put(hh-1, 0, "└" + "─"*(w-2) + "┘", w, curses.A_BOLD)
         top = hh + bool(hh)
-        body = max(1, h-top-2)
+        body = max(1, h-top-3)
         # Keep diagnostics compact so the main transcript retains most
         # of the available height while diagnostics remain independently visible.
         dh = min(len(diag), max(0, body//4))
@@ -127,10 +127,10 @@ def run(stdscr):
             put(dt-1, 0, "─"*(w-1), w-1)
             for i, line in enumerate(diag[-dh:]):
                 put(dt+i, 0, line, w-1, curses.A_DIM)
-        put(h-2, 0, "─"*(w-1), w-1)
+        put(h-3, 0, "─"*(w-1), w-1)
         bw = max(0, w-len(label)-10)
         n = bw*max(0, min(100, progress))//100
-        put(h-1, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
+        put(h-2, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
         stdscr.refresh()
         final_screen[:] = []
         for row in range(h):
@@ -193,7 +193,7 @@ def run(stdscr):
             mh = max(1, body-dh-(1 if dh else 0))
             visible_main = max(0, mh-1)
             shown_main = main[-visible_main:] if visible_main else []
-            y = min(h-3, top+len(shown_main))
+            y = min(h-4, top+len(shown_main))
             sw = min(max(24, w//3), max(1, w//2))
             mw = max(1, w-sw-1)
             # Place the prompt directly after the latest main-panel output.
@@ -280,11 +280,8 @@ finally:
                 # Prevent a full-width row from wrapping and scrolling the
                 # bottom of the saved frame while it is being restored.
                 os.write(tty_out, b"\x1b[?7l")
-                width = max((len(line) for line in final_screen), default=1)
                 for row, line in enumerate(final_screen):
-                    # Leave the terminal's final column untouched; writing
-                    # there can trigger delayed autowrap on the last row.
-                    line = line.rstrip()[:max(0, width-1)]
+                    line = line.rstrip()
                     os.write(tty_out, ("\x1b[" + str(row+1) + ";1H" + line).encode("utf-8", "replace"))
                 os.write(tty_out, b"\x1b[?7h")
                 os.write(tty_out, ("\x1b[" + str(len(final_screen)) + ";1H").encode())
