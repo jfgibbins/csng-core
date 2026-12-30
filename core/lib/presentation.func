@@ -188,9 +188,8 @@ def run(stdscr):
             hh = min(header_lines + 2, max(0, h-6)) if header_lines else 0
             top = hh + bool(hh)
             body = max(1, h-top-2)
-        # Keep diagnostics compact so the main transcript retains most
-        # of the available height while diagnostics remain independently visible.
-        dh = min(len(diag), max(0, body//4))
+            # Match the main/diagnostics split used by draw().
+            dh = min(len(diag), max(0, body//4))
             mh = max(1, body-dh-(1 if dh else 0))
             visible_main = max(0, mh-1)
             shown_main = main[-visible_main:] if visible_main else []
