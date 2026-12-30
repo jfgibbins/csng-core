@@ -83,10 +83,11 @@ def run(stdscr):
         sw = w//3 if side else 0
         mw = max(1, w-sw-(1 if side else 0))
         visible_main = max(0, mh-1) if active_prompt is not None else mh
-        for i, line in enumerate(main[-visible_main:] if visible_main else []):
+        shown_main = main[-visible_main:] if visible_main else []
+        for i, line in enumerate(shown_main):
             put(top+i, 0, line, mw)
-        if active_prompt is not None:
-            put(top+mh-1, 0, active_prompt, mw, curses.A_BOLD)
+        if active_prompt is not None and len(shown_main) < mh:
+            put(top+len(shown_main), 0, active_prompt, mw, curses.A_BOLD)
         if side:
             for y in range(top, min(top+mh, h-2)):
                 put(y, mw, "│", 1)
@@ -153,13 +154,16 @@ def run(stdscr):
             body = max(1, h-top-2)
             dh = min(len(diag), max(0, body//3))
             mh = max(1, body-dh-(1 if dh else 0))
-            y = min(h-3, top+mh-1)
-            # Reserve the last main-panel row for input. The progress footer
-            # remains independent and is never used as a prompt area.
+            visible_main = max(0, mh-1)
+            shown_main = main[-visible_main:] if visible_main else []
+            y = min(h-3, top+len(shown_main))
+            # Place the prompt directly after the latest main-panel output.
+            # It consumes a row only while input is active; the footer remains
+            # reserved exclusively for progress.
             active_prompt = prompt
             draw()
             x = min(len(prompt), max(0, w-1))
-            put(y, 0, prompt, w, curses.A_BOLD)
+            put(y, 0, prompt, mw, curses.A_BOLD)
             stdscr.move(y, x)
             stdscr.refresh()
             try:
@@ -172,7 +176,7 @@ def run(stdscr):
                         key = stdscr.get_wch(y, min(w-1, x+len(chars)))
                         if key in ("\n", "\r", curses.KEY_ENTER):
                             break
-                        if key in (curses.KEY_BACKSPACE, "\\b", "\\x7f"):
+                        if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
                             if chars:
                                 chars.pop()
                                 put(y, x, " " * max(1, w-x-1), max(1, w-x-1))
