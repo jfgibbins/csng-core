@@ -224,6 +224,11 @@ _presentation_engine_abort() {
             printf '%s\n' QUIT >&"$_PRES_IN" 2>/dev/null || true
             eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
         fi
+        local attempt=0
+        while kill -0 "$_PRES_PID" 2>/dev/null && ((attempt < 20)); do
+            sleep 0.05
+            ((attempt++))
+        done
         kill -0 "$_PRES_PID" 2>/dev/null && kill "$_PRES_PID" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
     fi
