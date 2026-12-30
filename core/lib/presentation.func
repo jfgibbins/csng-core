@@ -46,6 +46,7 @@ def send(s):
 
 def run(stdscr):
     curses.curs_set(0)
+    send("READY")
     stdscr.keypad(True)
     header, main, diag, side = [], [], [], {}
     progress, label = 0, "Progress"
@@ -136,6 +137,9 @@ _presentation_start_engine() {
     _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}
     _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
     [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || return 1
+    local ready=""
+    IFS= read -r ready <&"$_PRES_OUT" || return 1
+    [[ "$ready" == READY ]] || return 1
     _PRES_MODE=ncurses
     _PRES_ACTIVE=true
 }
