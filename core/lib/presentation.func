@@ -23,17 +23,20 @@ _PRES_SAVED_STDOUT=""
 _PRES_SAVED_STDERR=""
 _PRES_CAPTURE_OUT_PID=""
 _PRES_CAPTURE_ERR_PID=""
+_PRES_TMPDIR=""
+_PRES_OUT_FIFO=""
+_PRES_ERR_FIFO=""
 
 _presentation_encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
 _presentation_send() {
     [[ "$_PRES_MODE" == ncurses && -n "$_PRES_IN" ]] || return 1
-    printf '%s\n' "$*" >&9
+    printf '%s\n' "$*" >&"$_PRES_IN"
 }
 
 _presentation_engine_source() {
 cat <<'PYTHON'
-import base64, curses, locale, os, re, sys
+import base64, curses, locale, os, re, select, sys
 locale.setlocale(locale.LC_ALL, "")
 command_fd = os.dup(0)
 response_fd = os.dup(1)
@@ -41,23 +44,22 @@ tty_fd = os.open("/dev/tty", os.O_RDWR)
 os.dup2(tty_fd, 0)
 os.dup2(tty_fd, 1)
 os.close(tty_fd)
-
+out_fd = os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK)
+err_fd = os.open(sys.argv[2], os.O_RDWR | os.O_NONBLOCK)
 def dec(s):
     return base64.b64decode(s).decode("utf-8", "replace")
-
 def clean(s):
-    return re.sub(r"\\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07]*(?:\\x07|\\x1b\\\\))", "", s)
-
+    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\\\))", "", s)
 def send(s):
     os.write(response_fd, (s + "\n").encode())
-
 def run(stdscr):
     curses.curs_set(0)
-    send("READY")
     stdscr.keypad(True)
     header, main, diag, side = [], [], [], {}
     progress, label = 0, "Progress"
-
+    stream_buffers = {out_fd: "", err_fd: ""}
+    command_buffer = ""
+    send("READY")
     def put(y, x, value, width, attr=0):
         h, w = stdscr.getmaxyx()
         if 0 <= y < h and 0 <= x < w and width > 0:
@@ -65,7 +67,6 @@ def run(stdscr):
                 stdscr.addnstr(y, x, value.replace("\t", "    "), min(width, w-x), attr)
             except curses.error:
                 pass
-
     def draw():
         stdscr.erase()
         h, w = stdscr.getmaxyx()
@@ -76,18 +77,18 @@ def run(stdscr):
             put(hh, 0, "─"*w, w)
         top = hh + bool(hh)
         body = max(1, h-top-2)
-        dh = min(len(diag), body//3)
+        dh = min(len(diag), max(0, body//3))
         mh = max(1, body-dh-(1 if dh else 0))
         sw = w//3 if side else 0
         mw = max(1, w-sw-(1 if side else 0))
         for i, line in enumerate(main[-mh:]):
             put(top+i, 0, line, mw)
         if side:
-            for y in range(top, top+mh):
+            for y in range(top, min(top+mh, h-2)):
                 put(y, mw, "│", 1)
             for i, (key, value) in enumerate(side.items()):
                 if i < mh:
-                    put(top+i, mw+2, f"{key}: {value}", w-mw-2)
+                    put(top+i, mw+2, str(key) + ": " + str(value), w-mw-2)
         if dh:
             dt = top+mh+1
             put(dt-1, 0, "─"*w, w)
@@ -96,56 +97,102 @@ def run(stdscr):
         put(h-2, 0, "─"*w, w)
         bw = max(0, w-len(label)-10)
         n = bw*max(0, min(100, progress))//100
-        put(h-1, 0, f"{label}  {'█'*n}{'░'*max(0,bw-n)}  {progress}%", w)
+        put(h-1, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
         stdscr.refresh()
-
+    def add_stream(fd, target):
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            return
+        if not data:
+            return
+        text = clean(data.decode("utf-8", "replace"))
+        buf = stream_buffers[fd]
+        for char in text:
+            if char == "\r":
+                if target:
+                    target[-1] = buf
+                elif buf:
+                    target.append(buf)
+                buf = ""
+            elif char == "\n":
+                target.append(buf)
+                buf = ""
+            else:
+                buf += char
+        stream_buffers[fd] = buf
+        if len(target) > 1000:
+            del target[:-1000]
+    def add_command(raw):
+        nonlocal header, progress, label
+        p = raw.split(" ", 2)
+        if not p or not p[0]:
+            return False
+        cmd = p[0]
+        if cmd == "QUIT":
+            return True
+        if cmd == "HEADER" and len(p) > 1:
+            header = clean(dec(p[1])).splitlines()
+        elif cmd == "WRITE" and len(p) > 2:
+            target = diag if p[1] == "diagnostics" else main
+            target.extend(clean(dec(p[2])).splitlines() or [""])
+        elif cmd == "SIDE" and len(p) > 2:
+            side[dec(p[1])] = clean(dec(p[2]))
+        elif cmd == "PROGRESS" and len(p) > 2:
+            progress, label = int(p[1]), clean(dec(p[2]))
+        elif cmd == "PROMPT" and len(p) > 1:
+            prompt = clean(dec(p[1]))
+            mode = p[2] if len(p) > 2 else ""
+            h, w = stdscr.getmaxyx()
+            put(h-1, 0, prompt, w, curses.A_BOLD)
+            x = min(len(prompt), max(0, w-1))
+            stdscr.move(h-1, x)
+            stdscr.refresh()
+            try:
+                if mode == "key":
+                    key = stdscr.getch()
+                    answer = bytes([key]) if 0 <= key <= 255 else str(key).encode()
+                else:
+                    if mode != "password":
+                        curses.echo()
+                    answer = stdscr.getstr(h-1, x, max(1, w-x-1))
+            except curses.error:
+                answer = b""
+            finally:
+                curses.noecho()
+            send("INPUT " + base64.b64encode(answer).decode())
+        return False
     draw()
-    with os.fdopen(command_fd, "r", encoding="utf-8", errors="replace") as commands:
-        for raw in commands:
-            p = raw.rstrip("\n").split(" ", 2)
-            cmd = p[0]
-            if cmd == "QUIT":
-                break
-            if cmd == "HEADER":
-                header = dec(p[1]).splitlines()
-            elif cmd == "WRITE":
-                target = diag if p[1] == "diagnostics" else main
-                value = clean(dec(p[2]))
-                for line in value.splitlines() or [""]:
-                    if "\\r" in line:
-                        parts = line.split("\\r")
-                        for part in parts[:-1]:
-                            if target:
-                                target[-1] = part
-                            else:
-                                target.append(part)
-                        if parts[-1]:
-                            target.append(parts[-1])
-                    else:
-                        target.append(line)
-            elif cmd == "SIDE":
-                side[dec(p[1])] = dec(p[2])
-            elif cmd == "PROGRESS":
-                progress, label = int(p[1]), dec(p[2])
-            elif cmd == "PROMPT":
-                prompt = dec(p[1])
-                secret = len(p) > 2 and p[2] == "password"
-                h, w = stdscr.getmaxyx()
-                put(h-1, 0, prompt, w, curses.A_BOLD)
-                stdscr.move(h-1, min(len(prompt), max(0,w-1)))
-                stdscr.refresh()
-                if not secret:
-                    curses.echo()
-                try:
-                    answer = stdscr.getstr(h-1, min(len(prompt), max(0,w-1)), max(1,w-len(prompt)-1))
-                except curses.error:
-                    answer = b""
-                finally:
-                    curses.noecho()
-                send("INPUT " + base64.b64encode(answer).decode())
+    streams = {out_fd: main, err_fd: diag}
+    while True:
+        readable, _, _ = select.select([command_fd, out_fd, err_fd], [], [], 0.1)
+        changed = False
+        for fd in readable:
+            if fd == command_fd:
+                chunk = os.read(command_fd, 65536)
+                if not chunk:
+                    return
+                command_buffer += chunk.decode("utf-8", "replace")
+                while "\n" in command_buffer:
+                    raw, command_buffer = command_buffer.split("\n", 1)
+                    if add_command(raw):
+                        return
+                    changed = True
+            else:
+                add_stream(fd, streams[fd])
+                changed = True
+        if changed:
             draw()
-
-curses.wrapper(run)
+try:
+    curses.wrapper(run)
+except Exception as exc:
+    try:
+        send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
+    except Exception:
+        pass
+finally:
+    os.close(out_fd)
+    os.close(err_fd)
 PYTHON
 }
 
@@ -153,17 +200,20 @@ _presentation_start_engine() {
     command -v python3 >/dev/null 2>&1 || return 1
     [[ -t 0 && -t 1 && -r /dev/tty && -w /dev/tty ]] || return 1
     python3 -c 'import curses; curses.setupterm()' </dev/tty >/dev/null 2>&1 || return 1
-    _PRES_ENGINE="$(mktemp "${TMPDIR:-/tmp}/csng-presentation.XXXXXX.py")" || return 1
+    _PRES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-presentation.XXXXXX")" || return 1
+    _PRES_ENGINE="$_PRES_TMPDIR/renderer.py"
+    _PRES_OUT_FIFO="$_PRES_TMPDIR/stdout"
+    _PRES_ERR_FIFO="$_PRES_TMPDIR/stderr"
+    mkfifo "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO" || return 1
     _presentation_engine_source > "$_PRES_ENGINE" || return 1
-    coproc _CSNG_PRESENTATION_ENGINE { python3 "$_PRES_ENGINE"; }
+    coproc _CSNG_PRESENTATION_ENGINE { python3 "$_PRES_ENGINE" "$_PRES_OUT_FIFO" "$_PRES_ERR_FIFO"; }
     _PRES_PID=$_CSNG_PRESENTATION_ENGINE_PID
     _PRES_IN=${_CSNG_PRESENTATION_ENGINE[1]}
     _PRES_OUT=${_CSNG_PRESENTATION_ENGINE[0]}
     [[ -n "$_PRES_PID" && -n "$_PRES_IN" && -n "$_PRES_OUT" ]] || return 1
     local ready=""
-    IFS= read -r ready <&"$_PRES_OUT" || return 1
+    IFS= read -r -t 5 ready <&"$_PRES_OUT" || return 1
     [[ "$ready" == READY ]] || return 1
-    exec 9>&"$_PRES_IN" || return 1
     _PRES_MODE=ncurses
     _PRES_ACTIVE=true
 }
@@ -175,10 +225,8 @@ presentation_init() {
     if _presentation_start_engine; then
         exec {_PRES_SAVED_STDOUT}>&1
         exec {_PRES_SAVED_STDERR}>&2
-        exec > >( _presentation_capture main )
-        _PRES_CAPTURE_OUT_PID=$!
-        exec 2> >( _presentation_capture diagnostics )
-        _PRES_CAPTURE_ERR_PID=$!
+        exec >"$_PRES_OUT_FIFO"
+        exec 2>"$_PRES_ERR_FIFO"
         printf '%s\n' "Enhanced presentation enabled (ncurses)."
         return 0
     fi
@@ -186,13 +234,6 @@ presentation_init() {
     printf '%s\n' "To enable enhanced presentation, install the missing dependency with:"
     printf '%s\n' "  apt install python3-curses"
     return 1
-}
-
-_presentation_capture() {
-    local panel="$1" line
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        _presentation_send "WRITE $panel $(_presentation_encode "$line")" || break
-    done
 }
 
 presentation_write() {
@@ -313,14 +354,12 @@ presentation_close() {
         [[ -n "$_PRES_SAVED_STDERR" ]] && exec 2>&"$_PRES_SAVED_STDERR"
         [[ -n "$_PRES_SAVED_STDOUT" ]] && eval "exec ${_PRES_SAVED_STDOUT}>&-" 2>/dev/null || true
         [[ -n "$_PRES_SAVED_STDERR" ]] && eval "exec ${_PRES_SAVED_STDERR}>&-" 2>/dev/null || true
-        [[ -n "$_PRES_CAPTURE_OUT_PID" ]] && wait "$_PRES_CAPTURE_OUT_PID" 2>/dev/null || true
-        [[ -n "$_PRES_CAPTURE_ERR_PID" ]] && wait "$_PRES_CAPTURE_ERR_PID" 2>/dev/null || true
         _presentation_send QUIT || true
-        eval "exec 9>&-" 2>/dev/null || true
         eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
+        eval "exec ${_PRES_OUT}<&-" 2>/dev/null || true
     fi
-    [[ -n "$_PRES_ENGINE" ]] && rm -f "$_PRES_ENGINE"
+    [[ -n "$_PRES_TMPDIR" ]] && rm -rf "$_PRES_TMPDIR"
     _PRES_ENGINE=""
     _PRES_PID=""
     _PRES_IN=""
@@ -331,4 +370,7 @@ presentation_close() {
     _PRES_SAVED_STDERR=""
     _PRES_CAPTURE_OUT_PID=""
     _PRES_CAPTURE_ERR_PID=""
+    _PRES_TMPDIR=""
+    _PRES_OUT_FIFO=""
+    _PRES_ERR_FIFO=""
 }
