@@ -757,7 +757,7 @@ header_info() {
 		fi
 	fi
 
-	banner="$(printf '%s\\n' "${banner_lines[@]}")"
+	banner="$(printf '%s\n' "${banner_lines[@]}")"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
 # Render independent left and right header columns through the presentation
