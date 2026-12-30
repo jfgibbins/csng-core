@@ -560,7 +560,7 @@ presentation_prompt() {
 	((start < 0)) && start=0
 	row=$((body_top + count - start - 1))
 	last_line="${_PRES_MAIN_LINES[count - 1]}"
-	plain_line="$(printf '%s' "$last_line" | sed $'s/\033\\[[0-9;]*[[:alpha:]]//g')"
+	plain_line="$(printf '%s' "$last_line" | sed $'s/\033\[[0-9;]*[[:alpha:]]//g')"
 	col=$(($(printf '%s' "$plain_line" | wc -m) + 1))
 	((col > main_width)) && col=$main_width
 	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
