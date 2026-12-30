@@ -227,7 +227,7 @@ _presentation_engine_abort() {
         local attempt=0
         while kill -0 "$_PRES_PID" 2>/dev/null && ((attempt < 20)); do
             sleep 0.05
-            ((attempt++))
+            attempt=$((attempt + 1))
         done
         kill -0 "$_PRES_PID" 2>/dev/null && kill "$_PRES_PID" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
