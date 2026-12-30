@@ -185,7 +185,7 @@ def run(stdscr):
             # reserved exclusively for progress.
             active_prompt = prompt
             draw()
-            x = min(len(prompt), max(0, w-1))
+            x = min(len(prompt), max(0, mw-1))
             put(y, 0, prompt, mw, curses.A_BOLD)
             stdscr.move(y, x)
             stdscr.refresh()
@@ -196,7 +196,7 @@ def run(stdscr):
                 else:
                     chars = []
                     while True:
-                        key = stdscr.get_wch(y, min(w-1, x+len(chars)))
+                        key = stdscr.get_wch(y, min(mw-1, x+len(chars)))
                         if key in ("\n", "\r", curses.KEY_ENTER):
                             break
                         if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
@@ -212,11 +212,11 @@ def run(stdscr):
                             chars.append(key)
                             if mode != "password":
                                 put(y, x, "".join(chars), max(1, mw-x-1))
-                            stdscr.move(y, min(w-1, x+len(chars)))
+                            stdscr.move(y, min(mw-1, x+len(chars)))
                             stdscr.refresh()
                     answer = "".join(chars).encode("utf-8")
-            except curses.error:
-                answer = b""
+            except curses.error as exc:
+                raise RuntimeError("Presentation input failed: " + str(exc)) from exc
             finally:
                 curses.noecho()
             active_prompt = None
@@ -440,6 +440,10 @@ presentation_prompt() {
         local mode="${2:-}"
         _presentation_send "PROMPT $(_presentation_encode "$prompt") $mode" || return 1
         IFS=' ' read -r response encoded <&"$_PRES_OUT" || return 1
+        if [[ "$response" == ENGINE_ERROR ]]; then
+            printf 'Presentation engine error: %s\n' "$(printf '%s' "$encoded" | base64 -d)" >&"$_PRES_SAVED_STDERR"
+            return 1
+        fi
         [[ "$response" == INPUT ]] || return 1
         REPLY="$(printf '%s' "$encoded" | base64 -d)"
     else
