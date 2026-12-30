@@ -105,24 +105,27 @@ def run(stdscr):
         # Persistent right-hand status sidebar, framed even before values arrive.
         side_right = w-1
         side_top = top
-        side_bottom = max(side_top, h-3)
-        put(side_top, mw, "┌" + "─"*max(0, sw-3) + "┐", sw, curses.A_BOLD)
-        put(side_top, mw+3, "STATUS", max(1, sw-7), curses.A_BOLD)
+        # The sidebar shares only the main-output rows. Diagnostics occupy
+        # their own full-width region below both main and sidebar.
+        side_bottom = max(side_top, top+mh-1)
+        put(side_top, mw, "┌" + "─"*max(0, sw-1) + "┐", sw+1, curses.A_BOLD)
+        put(side_top, mw+2, "STATUS", max(1, sw-3), curses.A_BOLD)
         for y in range(side_top+1, side_bottom):
             put(y, mw, "│", 1, curses.A_BOLD)
             put(y, side_right, "│", 1, curses.A_BOLD)
         if side_bottom > side_top:
-            put(side_bottom, mw, "└" + "─"*max(0, sw-3) + "┘", sw, curses.A_BOLD)
+            put(side_bottom, mw, "└" + "─"*max(0, sw-1) + "┘", sw+1, curses.A_BOLD)
+            put(side_bottom, side_right, "┘", 1, curses.A_BOLD)
         for i, (key, value) in enumerate(side.items()):
             y = side_top+1+i
             if y < side_bottom:
-                put(y, mw+2, str(key) + ": " + str(value), max(1, sw-4))
+                put(y, mw+2, str(key) + ": " + str(value), max(1, sw-3))
         if dh:
             dt = top+mh+1
-            put(dt-1, 0, "─"*mw, mw)
+            put(dt-1, 0, "─"*(w-1), w-1)
             for i, line in enumerate(diag[-dh:]):
-                put(dt+i, 0, line, mw, curses.A_DIM)
-        put(h-2, 0, "─"*mw, mw)
+                put(dt+i, 0, line, w-1, curses.A_DIM)
+        put(h-2, 0, "─"*(w-1), w-1)
         bw = max(0, w-len(label)-10)
         n = bw*max(0, min(100, progress))//100
         put(h-1, 0, str(label) + "  " + "█"*n + "░"*max(0,bw-n) + "  " + str(progress) + "%", w)
@@ -271,8 +274,17 @@ finally:
         try:
             tty_out = os.open("/dev/tty", os.O_WRONLY)
             try:
+                # Prevent a full-width row from wrapping and scrolling the
+                # bottom of the saved frame while it is being restored.
+                os.write(tty_out, b"\x1b[?7l")
+                width = max((len(line) for line in final_screen), default=1)
                 for row, line in enumerate(final_screen):
+                    # Leave the terminal's final column untouched; writing
+                    # there can trigger delayed autowrap on the last row.
+                    line = line.rstrip()[:max(0, width-1)]
                     os.write(tty_out, ("\x1b[" + str(row+1) + ";1H" + line).encode("utf-8", "replace"))
+                os.write(tty_out, b"\x1b[?7h")
+                os.write(tty_out, ("\x1b[" + str(len(final_screen)) + ";1H").encode())
             finally:
                 os.close(tty_out)
         except OSError:
