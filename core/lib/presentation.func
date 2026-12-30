@@ -548,7 +548,7 @@ presentation_prompt() {
   if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
     _presentation_status_write "$prompt"
   else
-    printf '%s\\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
+    printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
     _presentation_redraw force
   fi
 
