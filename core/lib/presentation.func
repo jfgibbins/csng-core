@@ -57,6 +57,7 @@ def run(stdscr):
     stdscr.keypad(True)
     header, main, diag, side = [], [], [], {}
     progress, label = 0, "Progress"
+    active_prompt = None
     stream_buffers = {out_fd: "", err_fd: ""}
     command_buffer = ""
     send("READY")
@@ -81,8 +82,11 @@ def run(stdscr):
         mh = max(1, body-dh-(1 if dh else 0))
         sw = w//3 if side else 0
         mw = max(1, w-sw-(1 if side else 0))
-        for i, line in enumerate(main[-mh:]):
+        visible_main = max(0, mh-1) if active_prompt is not None else mh
+        for i, line in enumerate(main[-visible_main:] if visible_main else []):
             put(top+i, 0, line, mw)
+        if active_prompt is not None:
+            put(top+mh-1, 0, active_prompt, mw, curses.A_BOLD)
         if side:
             for y in range(top, min(top+mh, h-2)):
                 put(y, mw, "│", 1)
@@ -124,7 +128,7 @@ def run(stdscr):
         if len(target) > 1000:
             del target[:-1000]
     def add_command(raw):
-        nonlocal header, progress, label
+        nonlocal header, progress, label, active_prompt
         p = raw.split(" ", 2)
         if not p or not p[0]:
             return False
@@ -150,8 +154,9 @@ def run(stdscr):
             dh = min(len(diag), max(0, body//3))
             mh = max(1, body-dh-(1 if dh else 0))
             y = min(h-3, top+mh-1)
-            # Reserve the last main-panel row for the prompt; the footer
-            # remains dedicated to progress and is never used for input.
+            # Reserve the last main-panel row for input. The progress footer
+            # remains independent and is never used as a prompt area.
+            active_prompt = prompt
             draw()
             x = min(len(prompt), max(0, w-1))
             put(y, 0, prompt, w, curses.A_BOLD)
@@ -185,6 +190,7 @@ def run(stdscr):
                 answer = b""
             finally:
                 curses.noecho()
+            active_prompt = None
             send("INPUT " + base64.b64encode(answer).decode())
             draw()
         return False
