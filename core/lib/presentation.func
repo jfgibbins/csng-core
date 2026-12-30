@@ -112,7 +112,6 @@ _presentation_append_wrapped() {
 _presentation_put() {
 	local row="$1" col="$2" width="$3" value="$4"
 	((width > 0)) || return 0
-	value="${value:0:width}"
 	printf '\033[%d;%dH\033[%dX%s' "$row" "$col" "$width" "$value" > /dev/tty
 }
 
@@ -707,7 +706,7 @@ header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
 	local scripts_root="" banner_file="" line description="${APP_DESC:-}"
-	local banner_width description_width padding_width header_width
+	local banner_width description_width padding_width header_width i
 	local -a banner_lines=()
 
 	if [[ -z "$app" ]]; then
@@ -760,8 +759,9 @@ header_info() {
 		fi
 	fi
 
-	for line in "${banner_lines[@]}"; do
-		if [[ "$line" == "${banner_lines[0]}" && -n "$description" ]]; then
+	for ((i = 0; i < ${#banner_lines[@]}; i++)); do
+		line="${banner_lines[i]}"
+		if ((i == 0)) && [[ -n "$description" ]]; then
 			presentation_write header "$line"
 		else
 			presentation_write header "${BBL}${line}${CL}"
