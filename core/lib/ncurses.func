@@ -7,8 +7,8 @@
 [[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
 _CSNG_NCURSES_LOADED=1
 
-# Render the initial bordered window at process exit. The terminal's final
-# row is reserved for the shell prompt.
+# Render a bordered ncurses window without entering the terminal's alternate
+# screen. The final terminal row remains available for the shell prompt.
 _ncurses_render_final() {
 	local terminfo_dir rc
 	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
