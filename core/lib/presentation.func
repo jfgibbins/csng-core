@@ -528,10 +528,10 @@ presentation_prompt() {
 
 	if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
 		temp="${_PRES_MAIN_TRANSCRIPT}.status"
-		{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\\n' "$prompt"; } > "$temp" || return 1
+		{ sed '$d' "$_PRES_MAIN_TRANSCRIPT"; printf '%s\n' "$prompt"; } > "$temp" || return 1
 		mv -f -- "$temp" "$_PRES_MAIN_TRANSCRIPT" || return 1
 	else
-		printf '%s\\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
+		printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
 	fi
 
 	_PRES_MAIN_LINES=()
@@ -560,10 +560,10 @@ presentation_prompt() {
 	((start < 0)) && start=0
 	row=$((body_top + count - start - 1))
 	last_line="${_PRES_MAIN_LINES[count - 1]}"
-	plain_line="$(printf '%s' "$last_line" | sed $'s/\\033\\[[0-9;]*[[:alpha:]]//g')"
+	plain_line="$(printf '%s' "$last_line" | sed $'s/\033\\[[0-9;]*[[:alpha:]]//g')"
 	col=$(($(printf '%s' "$plain_line" | wc -m) + 1))
 	((col > main_width)) && col=$main_width
-	printf '\\033[%d;%dH\\033[?25h' "$row" "$col" > /dev/tty
+	printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
 }
 # Append a completed interactive response to the prompt already in the main panel.
 # The caller supplies only display-safe text (password callers pass the mask).
