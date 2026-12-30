@@ -170,7 +170,7 @@ def run(stdscr):
                     chars = []
                     while True:
                         key = stdscr.get_wch(y, min(w-1, x+len(chars)))
-                        if key in ("\\n", "\\r", curses.KEY_ENTER):
+                        if key in ("\n", "\r", curses.KEY_ENTER):
                             break
                         if key in (curses.KEY_BACKSPACE, "\\b", "\\x7f"):
                             if chars:
@@ -215,36 +215,17 @@ def run(stdscr):
                 changed = True
         if changed:
             draw()
-stdscr = None
 try:
-    stdscr = curses.initscr()
-    curses.noecho()
-    curses.cbreak()
-    stdscr.keypad(True)
-    run(stdscr)
+    # wrapper owns curses initialization and terminal restoration. It enables
+    # cbreak, disables echo, enables keypad input, and restores the terminal
+    # even when the renderer raises an exception.
+    curses.wrapper(run)
 except Exception as exc:
     try:
         send("ENGINE_ERROR " + base64.b64encode(str(exc).encode()).decode())
     except Exception:
         pass
 finally:
-    if stdscr is not None:
-        try:
-            stdscr.keypad(False)
-        except curses.error:
-            pass
-        try:
-            curses.echo()
-        except curses.error:
-            pass
-        try:
-            curses.nocbreak()
-        except curses.error:
-            pass
-        try:
-            curses.endwin()
-        except curses.error:
-            pass
     os.close(out_fd)
     os.close(err_fd)
 PYTHON
