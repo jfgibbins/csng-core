@@ -242,7 +242,8 @@ stop_spinner() {
 	done
 	_MSG_SPINNER_PIDS=()
 	unset SPINNER_PID SPINNER_MSG
-	stty sane 2> /dev/null || true
+	# ncurses owns terminal mode while the presentation is active.
+	[[ "${_PRES_ACTIVE:-false}" == true ]] || stty sane 2> /dev/null || true
 }
 
 strip_ansi() {
