@@ -706,7 +706,8 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file="" line
+	local scripts_root="" banner_file="" line description="${APP_DESC:-}"
+	local banner_width description_width padding_width header_width
 	local -a banner_lines=()
 
 	if [[ -z "$app" ]]; then
@@ -745,7 +746,25 @@ header_info() {
 		fi
 	fi
 
+	# Keep the application banner on the left and its supplied description
+	# on the right of the first header row. APP_DESC is intentionally optional.
+	if [[ -n "$description" && ${#banner_lines[@]} -gt 0 ]]; then
+		header_width="${_PRES_COLS:-${COLUMNS:-0}}"
+		[[ "$header_width" =~ ^[0-9]+$ ]] || header_width=0
+		banner_width="${#banner_lines[0]}"
+		description_width="${#description}"
+		padding_width=$((header_width - banner_width - description_width))
+		if ((padding_width >= 2)); then
+			printf -v line '%s%*s%s' "${BBL}${banner_lines[0]}${CL}" "$padding_width" '' "$description"
+			banner_lines[0]="$line"
+		fi
+	fi
+
 	for line in "${banner_lines[@]}"; do
-		presentation_write header "${BBL}${line}${CL}"
+		if [[ "$line" == "${banner_lines[0]}" && -n "$description" ]]; then
+			presentation_write header "$line"
+		else
+			presentation_write header "${BBL}${line}${CL}"
+		fi
 	done
 }
