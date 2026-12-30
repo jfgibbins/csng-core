@@ -18,6 +18,7 @@ _PRES_SAVED_STDERR=""
 _PRES_TMPDIR=""
 _PRES_OUT_FIFO=""
 _PRES_ERR_FIFO=""
+_PRES_PREVIOUS_EXIT=""
 
 _presentation_encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
 _presentation_send() {
@@ -147,7 +148,7 @@ def run(screen):
     def add_stream(fd, target):
         try: data = os.read(fd, 65536)
         except BlockingIOError: return
-        if not data: return
+        if not data: return False
         value = buffers[fd]
         for char in clean(data.decode("utf-8", "replace")):
             if char == "\r":
@@ -159,12 +160,17 @@ def run(screen):
             else: value += char
         buffers[fd] = value
         if len(target) > 1000: del target[:-1000]
+        return True
 
     def handle(raw):
         nonlocal header_left, header_right, progress_value, progress_label
         p = raw.split(" ", 2)
         if not p: return False
-        if p[0] == "QUIT": return True
+        if p[0] == "QUIT":
+            while add_stream(out_fd, main_lines): pass
+            while add_stream(err_fd, diagnostic_lines): pass
+            draw()
+            return True
         if p[0] == "HEADER" and len(p) > 1:
             header_left = clean(dec(p[1])).splitlines()
             header_right = clean(dec(p[2])).splitlines() if len(p) > 2 else []
@@ -209,14 +215,12 @@ finally:
             try:
                 h, w = final_size
                 size = os.get_terminal_size(fd)
-                if (size.lines, size.columns) == (h, w):
-                    # Repaint the captured frame after curses restores terminal mode.
-                    os.write(fd, b"\x1b[?7l\x1b[H\x1b[2J")
-                    for y, line in enumerate(final_screen):
-                        os.write(fd, ("\x1b["+str(y+1)+";1H"+line[:w].ljust(w)).encode("utf-8", "replace"))
-                    os.write(fd, b"\x1b[?7h")
-                    # Leave the cursor at the bottom for the shell prompt.
-                    os.write(fd, ("\x1b["+str(h)+";1H").encode())
+                rows, cols = min(h, size.lines), min(w, size.columns)
+                os.write(fd, b"\x1b[?7l\x1b[H\x1b[2J")
+                for y, line in enumerate(final_screen[:rows]):
+                    os.write(fd, ("\x1b["+str(y+1)+";1H"+line[:cols].ljust(cols)).encode("utf-8", "replace"))
+                os.write(fd, b"\x1b[?7h")
+                os.write(fd, ("\x1b["+str(rows)+";1H").encode())
             finally: os.close(fd)
         except OSError: pass
     os.close(out_fd); os.close(err_fd)
@@ -257,11 +261,31 @@ _presentation_start_engine() {
     _PRES_MODE=ncurses; _PRES_ACTIVE=true
 }
 
+_presentation_exit() {
+    local _PRES_STATUS=$?
+    trap - EXIT
+    presentation_close
+    if [[ -n "$_PRES_PREVIOUS_EXIT" ]]; then eval "$_PRES_PREVIOUS_EXIT"; fi
+    return "$_PRES_STATUS"
+}
+
+_presentation_install_exit_trap() {
+    local _PRES_TRAP
+    _PRES_TRAP="$(trap -p EXIT)"
+    if [[ -n "$_PRES_TRAP" ]]; then
+        _PRES_TRAP="${_PRES_TRAP#trap -- }"
+        _PRES_TRAP="${_PRES_TRAP% EXIT}"
+        eval "_PRES_PREVIOUS_EXIT=${_PRES_TRAP}"
+    fi
+    trap _presentation_exit EXIT
+}
+
 presentation_init() {
     _PRES_MODE=sequential; _PRES_ACTIVE=false
     if _presentation_start_engine; then
         exec {_PRES_SAVED_STDOUT}>&1; exec {_PRES_SAVED_STDERR}>&2
         exec >"$_PRES_OUT_FIFO"; exec 2>"$_PRES_ERR_FIFO"
+        _presentation_install_exit_trap
         return 0
     fi
     return 1
