@@ -700,42 +700,100 @@ presentation_close() {
 	_PRES_ACTIVE=false
 }
 
+# Resolve the script identity and render its presentation header.
+# Identity precedence: APP environment, explicit argument, calling script name.
+header_info() {
+	local app="${APP:-${1:-}}"
+	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
+	local scripts_root="" banner_file="" line description="${APP_DESC:-}" description_placed=false
+	local banner_width description_width padding_width header_width i
+	local -a banner_lines=()
+
+	if [[ -z "$app" ]]; then
+		app="$(basename -- "$caller" .sh)"
+	fi
+
+	if command -v figlet > /dev/null 2>&1; then
+		mapfile -t banner_lines < <(figlet -w "$_PRES_BANNER_WIDTH" "$app")
+	else
+		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
+			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
+		fi
+
+		# Prefer a script-repository banner over a core-repository banner.
+		if [[ -n "$scripts_root" ]]; then
+			for banner_file in \
+				"$scripts_root/vars/community-scripts/headers/$app" \
+				"$scripts_root/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+		if [[ -z "$banner_file" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+			for banner_file in \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app" \
+				"$CSNG_CORE_ROOT/vars/community-scripts/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
+			done
+		fi
+
+		if [[ -n "$banner_file" ]]; then
+			mapfile -t banner_lines < "$banner_file"
+		else
+			banner_lines=("CS Next-Gen")
+		fi
+	fi
+
+	# Keep the application banner on the left and its supplied description
+	# on the right of the first header row. APP_DESC is intentionally optional.
+	if [[ -n "$description" && ${#banner_lines[@]} -gt 0 ]]; then
+		header_width="${_PRES_COLS:-${COLUMNS:-0}}"
+		[[ "$header_width" =~ ^[0-9]+$ ]] || header_width=0
+		banner_width="${#banner_lines[0]}"
+		description_width="${#description}"
+		padding_width=$((header_width - banner_width - description_width))
+		if ((padding_width >= 2)); then
+			printf -v line '%s%*s%s' "${BBL}${banner_lines[0]}${CL}" "$padding_width" '' "$description"
+			banner_lines[0]="$line"
+			description_placed=true
+		fi
+	fi
+
+	for ((i = 0; i < ${#banner_lines[@]}; i++)); do
+		line="${banner_lines[i]}"
+		if ((i == 0)) && [[ "$description_placed" == true ]]; then
+			presentation_write header "$line"
+		else
+			presentation_write header "${BBL}${line}${CL}"
+		fi
+	done
+}
+
+
 # Render a two-sided header.
-# Args: left-side content, right-side content.
-# Each side may contain multiple lines; the right side is aligned to the terminal edge.
+# Args: left-side content, right-side content. Both sides may be multiline.
 presentation_header() {
-	local left="${1:-}" right="${2:-}"
-	local width="${_PRES_COLS:-${COLUMNS:-0}}" left_line right_line left_plain right_plain
-	local left_width right_width padding i count line
+	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
+	local left_line right_line left_width right_width padding i count
 	local -a left_lines=() right_lines=()
-
 	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
-	if [[ -n "$left" ]]; then
-		mapfile -t left_lines < <(printf '%s\n' "$left")
-	fi
-	if [[ -n "$right" ]]; then
-		mapfile -t right_lines < <(printf '%s\n' "$right")
-	fi
-
+	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
+	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
 	count="${#left_lines[@]}"
 	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
-
-	for ((i = 0; i < count; i++)); do
+	for ((i=0; i<count; i++)); do
 		left_line="${left_lines[i]:-}"
 		right_line="${right_lines[i]:-}"
-		left_plain="$(printf '%s' "$left_line" | sed 's/\x1b\[[0-9;]*m//g')"
-		right_plain="$(printf '%s' "$right_line" | sed 's/\x1b\[[0-9;]*m//g')"
-		left_width="${#left_plain}"
-		right_width="${#right_plain}"
+		left_width=${#left_line}
+		right_width=${#right_line}
 		padding=$((width - left_width - right_width))
 		if [[ -n "$right_line" ]] && ((padding >= 2)); then
-			printf -v line '%*s%s' "$padding" '' "$right_line"
+			printf -v right_line '%*s%s' "$padding" '' "$right_line"
 		else
-			line=""
+			right_line=""
 		fi
-		if [[ -n "$left_line" ]]; then
-			printf -v left_line '%b%s%b' "${BBL:-}" "$left_line" "${CL:-}"
-		fi
-		presentation_write header "${left_line}${line}"
+		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
+		presentation_write header "${left_line}${right_line}"
 	done
 }
