@@ -732,9 +732,9 @@ presentation_header() {
 		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
 		if [[ "$_PRES_ACTIVE" == true ]]; then
 			_PRES_HEADER_LINES+=("${left_line}${right_line}")
-			printf '%s\\n' "${left_line}${right_line}" >> "$_PRES_HEADER_TRANSCRIPT"
+			printf '%s\n' "${left_line}${right_line}" >> "$_PRES_HEADER_TRANSCRIPT"
 		else
-			printf '%s\\n' "${left_line}${right_line}"
+			printf '%s\n' "${left_line}${right_line}"
 		fi
 	done
 	[[ "$_PRES_ACTIVE" == true ]] && _presentation_redraw
