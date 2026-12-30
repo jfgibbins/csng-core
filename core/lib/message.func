@@ -102,6 +102,9 @@ _cs_drop_silent_record() {
 }
 
 _cs_reattach_output() {
+	# The presentation renderer owns stdout/stderr while ncurses is active.
+	# Hangup recovery must not detach application output from its capture FIFOs.
+	[[ "${_PRES_ACTIVE:-false}" == true ]] && return 0
 	[[ "${_CS_HANGUP:-}" == "1" ]] || return 0
 
 	local log="${_CS_HANGUP_LOG:-}"
