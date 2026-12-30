@@ -162,7 +162,7 @@ _presentation_redraw() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
 	# Keep the current frame stable while a prompt is reading directly from the
 	# terminal. Stream readers continue recording output; redraw after input ends.
-	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" && "${1:-}" != force ]] && return 0
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
 
 	# Stream readers are separate processes. Reload header lines written after
 	# they were started so a diagnostics-triggered redraw cannot erase the header.
@@ -540,10 +540,12 @@ presentation_prompt() {
   ((start < 0)) && start=0
   row=$((body_top + count - start - 1))
   last_line="${_PRES_MAIN_LINES[count - 1]}"
-  col=$(("${#last_line}" + 1))
+  col=$((${#last_line} + 1))
   ((col > main_width)) && col=$main_width
   printf '\033[%d;%dH\033[?25h' "$row" "$col" > /dev/tty
 }
+# Append a completed interactive response to the prompt already in the main panel.
+# The caller supplies only display-safe text (password callers pass the mask).
 presentation_prompt_append() {
 	local value="$*" last temp
 	[[ "$_PRES_ACTIVE" == true && -n "$_PRES_MAIN_TRANSCRIPT" && -f "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
