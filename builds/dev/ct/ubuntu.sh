@@ -18,12 +18,22 @@ var_version="${var_version:-26.04}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
 
+APP="PKI Stack"
+APP_DESC=$(
+	cat << EOF
+Certificate Authority Management
+First line
+Second line
+Third line
+EOF
+)
+
 header_info "$APP"
 variables
 
 # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
-sleep 2
+sleep 4
 msg_ok "Presentation test: Ubuntu environment ready"
 
 # Presentation test: fill the main panel to verify its scrolling behavior.
