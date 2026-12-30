@@ -230,7 +230,7 @@ presentation_progress() {
 }
 
 presentation_status_start() {
-    local value="${1:-}${3:-}"
+    local value="⠋  ${3:-}"
     _PRES_STATUS_ACTIVE=true
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send "WRITE main $(_presentation_encode "$value")"
@@ -240,7 +240,7 @@ presentation_status_start() {
 }
 
 presentation_status_complete() {
-    local value="${1:-}${2:-}${3:-}"
+    local value="${2:-}${3:-}"
     presentation_status_stop
     if [[ "$_PRES_MODE" == ncurses ]]; then
         _presentation_send "WRITE main $(_presentation_encode "$value")"
