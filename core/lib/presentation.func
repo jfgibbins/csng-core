@@ -705,7 +705,7 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" header_root="" banner_file="" banner_url="" temp_file="" banner
+	local scripts_root="" banner_file="" banner
 	local -a banner_lines=()
 
 	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
@@ -715,38 +715,24 @@ header_info() {
 		if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 			scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
 		fi
-		[[ -n "$scripts_root" ]] && header_root="$scripts_root/csng/headers"
-
-		if [[ -n "$header_root" ]]; then
+		if [[ -n "$scripts_root" ]]; then
 			for banner_file in \
-				"$header_root/$app" \
-				"$header_root/$app.txt" \
-				"$header_root/csng" \
-				"$header_root/csng.txt"; do
+				"$scripts_root/csng/headers/$app" \
+				"$scripts_root/csng/headers/$app.txt"; do
 				[[ -f "$banner_file" && -r "$banner_file" ]] && break
 				banner_file=""
 			done
 		fi
-
-		if [[ -z "$banner_file" && -n "${CSNG_CORE_URL:-}" ]]; then
-			for banner_url in \
-				"${CSNG_CORE_URL%/}/csng/headers/$app" \
-				"${CSNG_CORE_URL%/}/csng/headers/$app.txt" \
-				"${CSNG_CORE_URL%/}/csng/headers/csng" \
-				"${CSNG_CORE_URL%/}/csng/headers/csng.txt"; do
-				temp_file="$(mktemp "${TMPDIR:-/tmp}/csng-header.XXXXXX")" || break
-				if declare -F _csng_download > /dev/null 2>&1 && _csng_download "$banner_url" > "$temp_file"; then
-					banner_file="$temp_file"
-					break
-				fi
-				rm -f -- "$temp_file"
-				temp_file=""
+		if [[ -z "$banner_file" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+			for banner_file in \
+				"$CSNG_CORE_ROOT/csng/headers/$app" \
+				"$CSNG_CORE_ROOT/csng/headers/$app.txt"; do
+				[[ -f "$banner_file" && -r "$banner_file" ]] && break
+				banner_file=""
 			done
 		fi
-
 		if [[ -n "$banner_file" ]]; then
 			mapfile -t banner_lines < "$banner_file"
-			[[ "$banner_file" == "$temp_file" ]] && rm -f -- "$temp_file"
 		else
 			banner_lines=("CS Next-Gen")
 		fi
@@ -756,6 +742,7 @@ header_info() {
 	banner="${banner%$'\n'}"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
+
 # Render independent left and right header columns through the presentation
 # header writer. In sequential mode presentation_write prints the same rows.
 presentation_header() {
