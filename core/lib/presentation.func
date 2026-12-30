@@ -706,7 +706,7 @@ presentation_close() {
 presentation_header() {
 	local left="${1:-}" right="${2:-}"
 	local width="${_PRES_COLS:-${COLUMNS:-0}}" left_line right_line left_plain right_plain
-	local left_width right_width padding i count
+	local left_width right_width padding i count line
 	local -a left_lines=() right_lines=()
 
 	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
@@ -729,8 +729,7 @@ presentation_header() {
 		right_width="${#right_plain}"
 		padding=$((width - left_width - right_width))
 		if [[ -n "$right_line" ]] && ((padding >= 2)); then
-			printf -v line '%b%*s%s' "${BBL:-}" "$padding" '' "$right_line"
-			printf -v line '%s%b' "$line" "${CL:-}"
+			printf -v line '%*s%s' "$padding" '' "$right_line"
 		else
 			line=""
 		fi
