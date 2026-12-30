@@ -357,6 +357,8 @@ _msg_input_prompt() {
 # Persist only the display-safe response in the presentation transcript.
 _msg_input_complete() {
 	local display_value="$1"
+	# Password input is deliberately omitted from the visible transcript.
+	[[ -n "$display_value" ]] || return 0
 	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt_append > /dev/null; then
 		presentation_prompt_append "$display_value"
 	fi
