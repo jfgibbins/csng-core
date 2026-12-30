@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# NCURSES.FUNC — TERMINAL WINDOW INITIALIZATION
+# ==============================================================================
+
+[[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
+_CSNG_NCURSES_LOADED=1
+
+# Render the initial bordered window at process exit. The terminal's final
+# row is reserved for the shell prompt.
+_ncurses_render_final() {
+	local terminfo_dir rc
+	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
+	command -v python3 >/dev/null 2>&1 || return 0
+	python3 -c 'import curses' >/dev/null 2>&1 || return 0
+	command -v infocmp >/dev/null 2>&1 || return 0
+	command -v tic >/dev/null 2>&1 || return 0
+	[[ -n "${TERM:-}" ]] || return 0
+
+	terminfo_dir="$(mktemp -d "${TMPDIR:-/tmp}/csng-terminfo.XXXXXX")" || return 0
+	if ! infocmp -1 "$TERM" 2>/dev/null |
+		sed -E '/^[[:space:]]*(smcup|rmcup)=/d' |
+		tic -x -o "$terminfo_dir" - >/dev/null 2>&1; then
+		rm -rf -- "$terminfo_dir"
+		return 0
+	fi
+
+	TERMINFO="$terminfo_dir" python3 - <<'PY'
+import curses
+import locale
+
+locale.setlocale(locale.LC_ALL, "")
+
+def draw(screen):
+    rows, cols = screen.getmaxyx()
+    curses.curs_set(1)
+    screen.erase()
+
+    # Leave the terminal's last row available for the returning shell prompt.
+    if rows >= 2 and cols >= 2:
+        window = curses.newwin(rows - 1, cols, 0, 0)
+        window.box()
+        window.noutrefresh()
+        screen.move(rows - 1, 0)
+        curses.doupdate()
+
+curses.wrapper(draw)
+PY
+	rc=$?
+	rm -rf -- "$terminfo_dir"
+	return "$rc"
+}
+
+_ncurses_exit() {
+	local status="$1"
+	local previous="${_CSNG_NCURSES_PREVIOUS_EXIT:-}"
+	trap - EXIT
+	_ncurses_render_final
+	[[ -n "$previous" ]] && eval "$previous"
+	return "$status"
+}
+
+ncurses_init() {
+	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
+	command -v python3 >/dev/null 2>&1 || return 0
+	python3 -c 'import curses' >/dev/null 2>&1 || return 0
+	command -v infocmp >/dev/null 2>&1 || return 0
+	command -v tic >/dev/null 2>&1 || return 0
+
+	_CSNG_NCURSES_PREVIOUS_EXIT="$(trap -p EXIT)"
+	trap '_ncurses_exit "$?"' EXIT
+}
