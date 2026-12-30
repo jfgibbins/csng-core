@@ -19,17 +19,19 @@ _PRES_ACTIVE=false
 _PRES_PROGRESS=0
 _PRES_PROGRESS_LABEL=Progress
 _PRES_STATUS_ACTIVE=false
+_PRES_SAVED_STDOUT=""
+_PRES_SAVED_STDERR=""
 
 _presentation_encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
 _presentation_send() {
     [[ "$_PRES_MODE" == ncurses && -n "$_PRES_IN" ]] || return 1
-    printf '%s\n' "$*" >&"$_PRES_IN"
+    printf '%s\n' "$*" >&9
 }
 
 _presentation_engine_source() {
 cat <<'PYTHON'
-import base64, curses, locale, os, sys
+import base64, curses, locale, os, re, sys
 locale.setlocale(locale.LC_ALL, "")
 command_fd = os.dup(0)
 response_fd = os.dup(1)
@@ -40,6 +42,9 @@ os.close(tty_fd)
 
 def dec(s):
     return base64.b64decode(s).decode("utf-8", "replace")
+
+def clean(s):
+    return re.sub(r"\\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07]*(?:\\x07|\\x1b\\\\))", "", s)
 
 def send(s):
     os.write(response_fd, (s + "\n").encode())
@@ -102,7 +107,20 @@ def run(stdscr):
             if cmd == "HEADER":
                 header = dec(p[1]).splitlines()
             elif cmd == "WRITE":
-                (diag if p[1] == "diagnostics" else main).extend(dec(p[2]).splitlines() or [""])
+                target = diag if p[1] == "diagnostics" else main
+                value = clean(dec(p[2]))
+                for line in value.splitlines() or [""]:
+                    if "\\r" in line:
+                        parts = line.split("\\r")
+                        for part in parts[:-1]:
+                            if target:
+                                target[-1] = part
+                            else:
+                                target.append(part)
+                        if parts[-1]:
+                            target.append(parts[-1])
+                    else:
+                        target.append(line)
             elif cmd == "SIDE":
                 side[dec(p[1])] = dec(p[2])
             elif cmd == "PROGRESS":
@@ -140,6 +158,7 @@ _presentation_start_engine() {
     local ready=""
     IFS= read -r ready <&"$_PRES_OUT" || return 1
     [[ "$ready" == READY ]] || return 1
+    exec 9>&"$_PRES_IN" || return 1
     _PRES_MODE=ncurses
     _PRES_ACTIVE=true
 }
@@ -149,6 +168,10 @@ presentation_init() {
     _PRES_MODE=sequential
     _PRES_ACTIVE=false
     if _presentation_start_engine; then
+        exec {_PRES_SAVED_STDOUT}>&1
+        exec {_PRES_SAVED_STDERR}>&2
+        exec > >( _presentation_capture main )
+        exec 2> >( _presentation_capture diagnostics )
         printf '%s\n' "Enhanced presentation enabled (ncurses)."
         return 0
     fi
@@ -156,6 +179,13 @@ presentation_init() {
     printf '%s\n' "To enable enhanced presentation, install the missing dependency with:"
     printf '%s\n' "  apt install python3-curses"
     return 1
+}
+
+_presentation_capture() {
+    local panel="$1" line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        _presentation_send "WRITE $panel $(_presentation_encode "$line")" || break
+    done
 }
 
 presentation_write() {
@@ -271,7 +301,12 @@ presentation_refresh() { :; }
 
 presentation_close() {
     if [[ "$_PRES_MODE" == ncurses ]]; then
+        [[ -n "$_PRES_SAVED_STDOUT" ]] && exec 1>&"$_PRES_SAVED_STDOUT"
+        [[ -n "$_PRES_SAVED_STDERR" ]] && exec 2>&"$_PRES_SAVED_STDERR"
+        [[ -n "$_PRES_SAVED_STDOUT" ]] && eval "exec ${_PRES_SAVED_STDOUT}>&-" 2>/dev/null || true
+        [[ -n "$_PRES_SAVED_STDERR" ]] && eval "exec ${_PRES_SAVED_STDERR}>&-" 2>/dev/null || true
         _presentation_send QUIT || true
+        eval "exec 9>&-" 2>/dev/null || true
         eval "exec ${_PRES_IN}>&-" 2>/dev/null || true
         wait "$_PRES_PID" 2>/dev/null || true
     fi
@@ -282,4 +317,6 @@ presentation_close() {
     _PRES_OUT=""
     _PRES_MODE=sequential
     _PRES_ACTIVE=false
+    _PRES_SAVED_STDOUT=""
+    _PRES_SAVED_STDERR=""
 }
