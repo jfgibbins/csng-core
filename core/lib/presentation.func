@@ -64,68 +64,79 @@ def run(screen):
     def draw():
         screen.erase()
         h, w = screen.getmaxyx()
-        if h < 8 or w < 40:
+        if h < 12 or w < 40:
             put(0, 0, "Terminal too small for presentation layout.", max(1, w-1))
             screen.refresh()
             return
 
-        # Header: two independent columns in one outer frame.
-        header_h = 0
-        if header_left or header_right:
-            rows = max(len(header_left), len(header_right))
-            header_h = min(rows + 2, h - 6)
-            left_text_width = max((len(line) for line in header_left), default=0)
-            left_w = min(max(1, left_text_width + 2), max(1, (w-4)*2//3))
-            divider = left_w + 1
-            right_w = max(1, w-divider-3)
-            put(0, 0, "┌" + "─"*(w-2) + "┐", w, curses.A_BOLD)
-            for y in range(1, header_h-1):
-                i = y-1
-                left = header_left[i] if i < len(header_left) else ""
-                right = header_right[i] if i < len(header_right) else ""
-                put(y, 0, "│", 1, curses.A_BOLD)
-                put(y, 1, left, left_w, curses.A_BOLD)
-                put(y, divider, "│", 1, curses.A_BOLD)
-                put(y, divider+1, right, right_w, curses.A_BOLD)
-                put(y, w-1, "│", 1, curses.A_BOLD)
-            put(header_h-1, 0, "└" + "─"*(w-2) + "┘", w, curses.A_BOLD)
+        # Fixed structural layout: header, paired work/status panels,
+        # full-width diagnostics, and progress footer. Content may be empty.
+        header_h = 5
+        footer_h = 2
+        diagnostics_h = max(3, min(h // 5, 7))
+        panels_top = header_h
+        diagnostics_top = h - footer_h - diagnostics_h
+        panels_h = diagnostics_top - panels_top
+        if panels_h < 3:
+            diagnostics_h = 3
+            diagnostics_top = h - footer_h - diagnostics_h
+            panels_h = diagnostics_top - panels_top
 
-        # No spacer row: the main/status region starts on the row after header.
-        body_top, footer_top = header_h, h-2
-        body_h = max(1, footer_top-body_top)
-        diag_h = min(max(3, body_h//4), max(3, len(diagnostic_lines)+2))
-        diag_h = min(diag_h, max(1, body_h-2))
-        diag_top = footer_top-diag_h
-        main_h = max(1, diag_top-body_top)
+        # Header is always present. Banner and description have independent
+        # cells within one enclosing frame, even before either is populated.
+        left_w = max(12, (w - 3) // 3)
+        divider = left_w + 1
+        put(0, 0, "┌" + "─" * (w-2) + "┐", w, curses.A_BOLD)
+        for y in range(1, header_h-1):
+            i = y-1
+            left = header_left[i] if i < len(header_left) else ""
+            right = header_right[i] if i < len(header_right) else ""
+            put(y, 0, "│", 1, curses.A_BOLD)
+            put(y, 1, left, left_w-1, curses.A_BOLD)
+            put(y, divider, "│", 1, curses.A_BOLD)
+            put(y, divider+1, right, w-divider-3, curses.A_BOLD)
+            put(y, w-1, "│", 1, curses.A_BOLD)
+        put(header_h-1, 0, "└" + "─" * (w-2) + "┘", w, curses.A_BOLD)
 
-        # Main output and status are side-by-side; status ends before diagnostics.
-        side_w = min(max(24, w//3), max(1, w//2))
-        main_w = w-side_w-1
-        side_x, side_right = main_w, w-1
-        for y in range(body_top, body_top+main_h):
+        # Main and status are complete, equal-height framed panels.
+        side_w = max(24, min(w // 3, w - 18))
+        main_w = w - side_w
+        side_x = main_w
+        put(panels_top, 0, "┌" + "─" * (main_w-1) + "┬" + "─" * (side_w-2) + "┐", w, curses.A_BOLD)
+        put(panels_top, side_x+2, "STATUS", max(1, side_w-4), curses.A_BOLD)
+        for y in range(panels_top+1, diagnostics_top-1):
+            put(y, 0, "│", 1, curses.A_BOLD)
             put(y, side_x, "│", 1, curses.A_BOLD)
-            put(y, side_right, "│", 1, curses.A_BOLD)
-        put(body_top, side_x, "┌" + "─"*(side_w-2) + "┐", side_w, curses.A_BOLD)
-        put(body_top, side_x+2, "STATUS", max(1, side_w-4), curses.A_BOLD)
-        put(body_top+main_h-1, side_x, "└" + "─"*(side_w-2) + "┘", side_w, curses.A_BOLD)
+            put(y, w-1, "│", 1, curses.A_BOLD)
+        put(diagnostics_top-1, 0, "└" + "─" * (main_w-1) + "┴" + "─" * (side_w-2) + "┘", w, curses.A_BOLD)
+
+        main_rows = max(0, panels_h-2)
+        for i, line in enumerate(main_lines[-main_rows:] if main_rows else []):
+            put(panels_top+1+i, 1, line, main_w-2)
         for i, (key, value) in enumerate(status_items.items()):
-            y = body_top+1+i
-            if y < body_top+main_h-1:
-                put(y, side_x+2, str(key)+": "+str(value), max(1, side_w-4))
-        for i, line in enumerate(main_lines[-main_h:]):
-            put(body_top+i, 0, line, main_w)
+            y = panels_top+1+i
+            if y < diagnostics_top-1:
+                put(y, side_x+2, str(key)+": "+str(value), side_w-4)
 
-        # Diagnostics are a separate full-width region below both columns.
-        put(diag_top, 0, "─"*(w-1), w-1)
-        diag_rows = max(0, footer_top-diag_top-1)
+        # Diagnostics has its own full-width frame, below both upper panels.
+        put(diagnostics_top, 0, "┌" + "─" * (w-2) + "┐", w, curses.A_BOLD)
+        put(diagnostics_top+1, 0, "│", 1, curses.A_BOLD)
+        put(diagnostics_top+1, 2, "DIAGNOSTICS", w-4, curses.A_BOLD)
+        diag_bottom = h-footer_h-1
+        for y in range(diagnostics_top+2, diag_bottom):
+            put(y, 0, "│", 1, curses.A_BOLD)
+            put(y, w-1, "│", 1, curses.A_BOLD)
+        put(diag_bottom, 0, "└" + "─" * (w-2) + "┘", w, curses.A_BOLD)
+        diag_rows = max(0, diag_bottom-diagnostics_top-2)
         for i, line in enumerate(diagnostic_lines[-diag_rows:] if diag_rows else []):
-            put(diag_top+1+i, 0, line, w-1, curses.A_DIM)
+            put(diagnostics_top+2+i, 2, line, w-4, curses.A_DIM)
 
-        put(h-3, 0, "─"*(w-1), w-1)
+        # Progress remains a separate footer beneath diagnostics.
+        put(h-2, 0, "─" * (w-1), w-1)
         bar_w = max(0, w-len(progress_label)-12)
         filled = bar_w*max(0, min(100, progress_value))//100
         bar = progress_label+"  "+"█"*filled+"░"*max(0, bar_w-filled)+"  "+str(progress_value)+"%"
-        put(h-2, 0, bar, w-1)
+        put(h-1, 0, bar, w-1)
         screen.refresh()
         final_screen[:] = []
         final_size = (h, w)
