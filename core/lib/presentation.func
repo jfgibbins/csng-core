@@ -42,6 +42,7 @@ _PRES_HEADER_TRANSCRIPT=""
 _PRES_STDOUT_PID=""
 _PRES_STDERR_PID=""
 _PRES_STATUS_LINE_COUNT=0
+_PRES_STATUS_LINE_INDEX=0
 
 _presentation_dimensions() {
 	local size
@@ -403,18 +404,12 @@ _presentation_status_write() {
 _presentation_status_frame() {
 	local value="$1" rows="$_PRES_ROWS" cols="$_PRES_COLS"
 	local header_height body_top footer_top body_bottom body_height main_height
-	local main_width diag_height=0 previous_count keep_count current_count
-	local -a status_lines=() current_lines=("${_PRES_MAIN_LINES[@]}")
+	local main_width diag_height=0 total_lines visible_start first_row i row
+	local -a status_lines=() current_lines=()
 	(( _PRES_STATUS_LINE_COUNT > 0 )) || return 0
-	previous_count=$_PRES_STATUS_LINE_COUNT
 	main_width=$((cols - (cols * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))
-	_presentation_append_wrapped status_lines "$rows" "$main_width" "$value"
-	current_count=${#current_lines[@]}
-	keep_count=$((current_count - previous_count))
-	((keep_count < 0)) && keep_count=0
-	current_lines=("${current_lines[@]:0:keep_count}")
-	_PRES_STATUS_LINE_COUNT=${#status_lines[@]}
-	_PRES_MAIN_LINES=("${current_lines[@]}" "${status_lines[@]}")
+	_presentation_append_wrapped status_lines "$_PRES_STATUS_LINE_COUNT" "$main_width" "$value"
+	_presentation_load_wrapped current_lines "$_PRES_MAIN_TRANSCRIPT" "$rows" "$main_width"
 	header_height=${#_PRES_HEADER_LINES[@]}
 	body_top=$((header_height + _PRES_HEADER_OFFSET))
 	footer_top=$((rows - _PRES_FOOTER_HEIGHT + 1))
@@ -426,7 +421,15 @@ _presentation_status_frame() {
 		main_height=$((body_height - diag_height - _PRES_PANEL_GAP))
 	fi
 	((main_height > 0)) || return 0
-	_presentation_render_panel _PRES_MAIN_LINES "$body_top" "$main_height" 1 "$main_width"
+	total_lines=${#current_lines[@]}
+	visible_start=$((total_lines - main_height))
+	((visible_start < 0)) && visible_start=0
+	first_row=$((body_top + _PRES_STATUS_LINE_INDEX - visible_start))
+	for ((i=0; i<${#status_lines[@]}; i++)); do
+		row=$((first_row + i))
+		((row >= body_top && row < body_top + main_height)) || continue
+		_presentation_put "$row" 1 "$main_width" "${status_lines[i]}"
+	done
 }
 
 _presentation_status_spin() {
@@ -450,6 +453,9 @@ presentation_status_start() {
 	local -a status_lines=()
 	_presentation_append_wrapped status_lines "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))" "$line"
 	_PRES_STATUS_LINE_COUNT=${#status_lines[@]}
+	_presentation_load_wrapped _PRES_MAIN_LINES "$_PRES_MAIN_TRANSCRIPT" "$_PRES_ROWS" "$((_PRES_COLS - (_PRES_COLS * _PRES_SIDE_WIDTH_PERCENT / _PRES_PERCENT_BASE) - _PRES_BORDER_WIDTH))"
+	_PRES_STATUS_LINE_INDEX=$(("${#_PRES_MAIN_LINES[@]}" - _PRES_STATUS_LINE_COUNT))
+	(( _PRES_STATUS_LINE_INDEX < 0 )) && _PRES_STATUS_LINE_INDEX=0
 	_PRES_STATUS_ACTIVE=true
 	_presentation_redraw
 	_presentation_status_spin "$timing_prefix" "$info_color" "$message" "$reset" &
