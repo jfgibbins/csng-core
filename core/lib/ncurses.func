@@ -42,7 +42,7 @@ def draw(screen):
         window = curses.newwin(rows - 1, cols, 0, 0)
         window.box()
         window.noutrefresh()
-        screen.move(rows - 1, 0)
+        curses.setsyx(rows - 1, 0)
         curses.doupdate()
 
 curses.wrapper(draw)
@@ -57,7 +57,11 @@ _ncurses_exit() {
 	local previous="${_CSNG_NCURSES_PREVIOUS_EXIT:-}"
 	trap - EXIT
 	_ncurses_render_final
-	[[ -n "$previous" ]] && eval "$previous"
+	if [[ -n "$previous" ]]; then
+		previous="${previous#trap -- }"
+		previous="${previous% EXIT}"
+		eval "eval $previous"
+	fi
 	return "$status"
 }
 
@@ -68,6 +72,9 @@ ncurses_init() {
 	command -v infocmp >/dev/null 2>&1 || return 0
 	command -v tic >/dev/null 2>&1 || return 0
 
+	# Draw immediately, then redraw at exit so the final frame survives
+	# ordinary output produced while the script is running.
+	_ncurses_render_final || return $?
 	_CSNG_NCURSES_PREVIOUS_EXIT="$(trap -p EXIT)"
 	trap '_ncurses_exit "$?"' EXIT
 }
