@@ -159,22 +159,10 @@ _presentation_render_panel_tail() {
 }
 
 _presentation_redraw() {
-	local render_lock_fd render_status
-	[[ -n "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
-	exec {render_lock_fd}>"${_PRES_MAIN_TRANSCRIPT}.render.lock" || return 1
-	flock "$render_lock_fd" || { exec {render_lock_fd}>&-; return 1; }
-	_presentation_redraw_locked "$@"
-	render_status=$?
-	flock -u "$render_lock_fd"
-	exec {render_lock_fd}>&-
-	return "$render_status"
-}
-
-_presentation_redraw_locked() {
 	[[ "$_PRES_ACTIVE" == true ]] || return 0
 	# Keep the current frame stable while a prompt is reading directly from the
 	# terminal. Stream readers continue recording output; redraw after input ends.
-	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" && "${1:-}" != force ]] && return 0
+	[[ -n "$_PRES_MAIN_TRANSCRIPT" && -e "${_PRES_MAIN_TRANSCRIPT}.prompt" ]] && return 0
 
 	# Stream readers are separate processes. Reload header lines written after
 	# they were started so a diagnostics-triggered redraw cannot erase the header.
@@ -256,22 +244,6 @@ _presentation_redraw_locked() {
 # Stream captured stdout/stderr through one persistent reader. The reader owns
 # its rolling main-panel buffer; drawing bypasses redirected streams via /dev/tty.
 _presentation_render_stream_panel() {
-	local panel="${1:-}" render_lock_fd render_status
-	if [[ "$panel" == diagnostics && "$_PRES_DIAG_ENABLED" != true && -n "$_PRES_DIAG_TRANSCRIPT" && -s "$_PRES_DIAG_TRANSCRIPT" ]]; then
-		_presentation_redraw
-		return 0
-	fi
-	[[ -n "$_PRES_MAIN_TRANSCRIPT" ]] || return 0
-	exec {render_lock_fd}>"${_PRES_MAIN_TRANSCRIPT}.render.lock" || return 1
-	flock "$render_lock_fd" || { exec {render_lock_fd}>&-; return 1; }
-	_presentation_render_stream_panel_locked "$@"
-	render_status=$?
-	flock -u "$render_lock_fd"
-	exec {render_lock_fd}>&-
-	return "$render_status"
-}
-
-_presentation_render_stream_panel_locked() {
 	local panel="$1" line
 	local rows="$_PRES_ROWS"
 	# Keep asynchronous stream redraws from overwriting an interactive prompt.
@@ -542,15 +514,14 @@ presentation_prompt() {
   local count start row col main_width diag_height=0 last_line
 
   [[ "$_PRES_ACTIVE" == true ]] || { printf '%s' "$prompt"; return 0; }
-  # Freeze stream redraws first, then render the prompt under the shared
-  # terminal-render lock so an in-flight stream update cannot erase it.
-  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
+  # Draw the prompt before freezing the frame. Once the marker exists,
+  # asynchronous redraws are deferred until the input has completed.
   if [[ "${2:-}" == replace-status && "${_PRES_STATUS_ACTIVE:-false}" == true ]]; then
     _presentation_status_write "$prompt"
   else
-    printf '%s\n' "$prompt" >> "$_PRES_MAIN_TRANSCRIPT" || return 1
-    _presentation_redraw force
+    presentation_write main "$prompt"
   fi
+  : > "${_PRES_MAIN_TRANSCRIPT}.prompt" || return 1
 
   header_height=${#_PRES_HEADER_LINES[@]}
   body_top=$((header_height + _PRES_HEADER_OFFSET))
