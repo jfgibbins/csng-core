@@ -705,13 +705,13 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="${CSNG_SCRIPTS_ROOT:-}" header_root="" banner_file="" banner_url="" temp_file=""
+	local scripts_root="" header_root="" banner_file="" banner_url="" temp_file=""
 	local -a banner_lines=()
 
 	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
 
 	# Headers live in the top-level csng/headers directory beside core/.
-	if [[ -z "$scripts_root" && -n "${CSNG_CORE_ROOT:-}" ]]; then
+	if [[ -n "${CSNG_CORE_ROOT:-}" ]]; then
 		scripts_root="$(cd -- "$CSNG_CORE_ROOT/.." 2> /dev/null && pwd -P)"
 	fi
 	[[ -n "$scripts_root" ]] && header_root="$scripts_root/csng/headers"
