@@ -705,9 +705,9 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file="" line description="${APP_DESC:-}" description_placed=false
+	local scripts_root="" banner_file="" line description="${APP_DESC:-}"
 	local banner_width description_width padding_width header_width i
-	local -a banner_lines=()
+	local -a banner_lines=() description_lines=()
 
 	if [[ -z "$app" ]]; then
 		app="$(basename -- "$caller" .sh)"
@@ -745,27 +745,24 @@ header_info() {
 		fi
 	fi
 
-	# Keep the application banner on the left and its supplied description
-	# on the right of the first header row. APP_DESC is intentionally optional.
+	# Keep the application banner on the left and align each supplied
+	# description line on the right of its corresponding banner row.
 	if [[ -n "$description" && ${#banner_lines[@]} -gt 0 ]]; then
+		mapfile -t description_lines < <(printf '%s\\n' "$description")
 		header_width="${_PRES_COLS:-${COLUMNS:-0}}"
 		[[ "$header_width" =~ ^[0-9]+$ ]] || header_width=0
-		banner_width="${#banner_lines[0]}"
-		description_width="${#description}"
-		padding_width=$((header_width - banner_width - description_width))
-		if ((padding_width >= 2)); then
-			printf -v line '%s%*s%s' "${BBL}${banner_lines[0]}${CL}" "$padding_width" '' "$description"
-			banner_lines[0]="$line"
-			description_placed=true
-		fi
+		for ((i = 0; i < ${#banner_lines[@]} && i < ${#description_lines[@]}; i++)); do
+			banner_width="${#banner_lines[i]}"
+			description_width="${#description_lines[i]}"
+			padding_width=$((header_width - banner_width - description_width))
+			if ((padding_width >= 2)); then
+				printf -v line '%s%*s%s' "${BBL}${banner_lines[i]}${CL}" "$padding_width" '' "${description_lines[i]}"
+				banner_lines[i]="$line"
+			fi
+		done
 	fi
 
 	for ((i = 0; i < ${#banner_lines[@]}; i++)); do
-		line="${banner_lines[i]}"
-		if ((i == 0)) && [[ "$description_placed" == true ]]; then
-			presentation_write header "$line"
-		else
-			presentation_write header "${BBL}${line}${CL}"
-		fi
+		presentation_write header "${BBL}${banner_lines[i]}${CL}"
 	done
 }
