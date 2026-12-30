@@ -752,8 +752,34 @@ header_info() {
 		fi
 	fi
 
-	printf -v banner '%s\\n' "${banner_lines[@]}"
-	banner="${banner%$'\\n'}"
+	printf -v banner '%s\n' "${banner_lines[@]}"
+	banner="${banner%
+	presentation_header "$banner" "${APP_DESC:-}"
+}
+# Render independent left and right header columns through the presentation
+# header writer. In sequential mode presentation_write prints the same rows.
+presentation_header() {
+	local left="${1:-}" right="${2:-}" width="${_PRES_COLS:-${COLUMNS:-80}}"
+	local left_line right_line padding i count left_width
+	local -a left_lines=() right_lines=()
+	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
+	[[ -n "$left" ]] && mapfile -t left_lines < <(printf '%s\n' "$left")
+	[[ -n "$right" ]] && mapfile -t right_lines < <(printf '%s\n' "$right")
+	count="${#left_lines[@]}"
+	(( ${#right_lines[@]} > count )) && count="${#right_lines[@]}"
+	for ((i=0; i<count; i++)); do
+		left_line="${left_lines[i]:-}"
+		right_line="${right_lines[i]:-}"
+		left_width="${#left_line}"
+		padding=$((width - left_width - ${#right_line}))
+		if [[ -n "$right_line" ]] && ((padding >= 2)); then
+			printf -v right_line '%*s%s' "$padding" '' "$right_line"
+		fi
+		[[ -n "$left_line" ]] && left_line="${BBL:-}$left_line${CL:-}"
+		presentation_write header "${left_line}${right_line}"
+	done
+}
+\n'}"
 	presentation_header "$banner" "${APP_DESC:-}"
 }
 # Render independent left and right header columns through the presentation
