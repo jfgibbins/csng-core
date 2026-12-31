@@ -102,9 +102,14 @@ def stream_events(channel, path):
     pending = ""
     for chunk in sys.stdin:
         pending += chunk
-        while "\n" in pending:
-            line, pending = pending.split("\n", 1)
-            send_event(path, {"type": channel, "text": line})
+        while True:
+            separators = [position for position in (pending.find("\n"), pending.find("\r")) if position >= 0]
+            if not separators:
+                break
+            position = min(separators)
+            separator = pending[position]
+            line, pending = pending[:position], pending[position + 1:]
+            send_event(path, {"type": channel, "text": line, "replace": separator == "\r"})
     if pending:
         send_event(path, {"type": channel, "text": pending})
 
@@ -228,9 +233,17 @@ def renderer(screen, event_socket):
                 event = json.loads(payload.decode("utf-8"))
                 kind = event.get("type")
                 if kind == "stdout":
-                    output.append(clean_text(event.get("text", "")))
+                    line = clean_text(event.get("text", ""))
+                    if event.get("replace") and output:
+                        output[-1] = line
+                    else:
+                        output.append(line)
                 elif kind == "stderr":
-                    diagnostics.append(clean_text(event.get("text", "")))
+                    line = clean_text(event.get("text", ""))
+                    if event.get("replace") and diagnostics:
+                        diagnostics[-1] = line
+                    else:
+                        diagnostics.append(line)
                 elif kind == "header":
                     figlet, description = event.get("figlet", ""), event.get("description", "")
                 elif kind == "kv":
