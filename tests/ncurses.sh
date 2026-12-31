@@ -25,6 +25,7 @@ case "$1" in
 	height-boundary) stty rows 40 cols 101 < /dev/tty ;;
 	default) stty rows 41 cols 101 < /dev/tty ;;
 	override) stty rows 24 cols 80 < /dev/tty ;;
+	interactive | overflow) stty rows 41 cols 101 < /dev/tty ;;
 esac
 
 source "$CORE_DIR/core/lib/ncurses.func"
@@ -59,8 +60,27 @@ case "$1" in
 		sleep 0.3
 		msg_ok "completed message"
 		msg_custom "$CREATING" "$GN" "formatted custom message"
-		if description; then :; fi
 		printf 'stderr diagnostics\n' >&2
+		;;
+	interactive)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		msg_pause
+		msg_input "Name: " name
+		msg_secret "Secret: " secret
+		msg_pause "Review input"
+		[[ "$name" == "Ada Lovelace" && "$secret" == "s3cr3t" ]]
+		printf 'visible=%s\n' "$name"
+		;;
+	overflow)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		for ((i = 1; i <= 60; i++)); do
+			printf 'main line %02d\n' "$i"
+		done
+		for ((i = 1; i <= 30; i++)); do
+			printf 'diagnostic line %02d\n' "$i" >&2
+		done
+		sleep 0.3
+		printf 'overflow child completed\n'
 		;;
 esac
 EOF
@@ -99,7 +119,6 @@ expected = {
         b"spinner message",
         b"completed message",
         b"formatted custom message",
-        b"description: command not found",
         b"stderr diagnostics",
         "╦".encode(),
     ),
@@ -125,3 +144,55 @@ run_case boundary
 run_case height-boundary
 run_case default
 run_case override CSNG_NCURSES_MIN_WIDTH=79 CSNG_NCURSES_MIN_HEIGHT=23
+
+run_interactive_case() {
+	local capture="$tmp/interactive.typescript"
+	{
+		sleep 0.5
+		printf '\r'
+		sleep 0.3
+		printf 'Ada Lovelace\r\r'
+		sleep 0.3
+		printf 's3cr3t\r'
+		sleep 0.3
+		printf '\r'
+	} | timeout 15s env CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+		script -q -e -c "bash '$tmp/child.sh' interactive" "$capture" >/dev/null
+	python3 - "$capture" <<'PY'
+from pathlib import Path
+import sys
+
+capture = Path(sys.argv[1]).read_bytes()
+for text in (b"Name:", b"Secret:", b"Ada Lovelace", b"Review input",
+             b"Press any key to continue", b"Navigation: Tab switches panes",
+             b"visible=Ada Lovelace"):
+    if text not in capture:
+        raise SystemExit(f"FAIL ncurses interactive case missing: {text.decode()}")
+if b"s3cr3t" in capture:
+    raise SystemExit("FAIL ncurses secret input was echoed")
+print("PASS ncurses interactive input, secret, and pause")
+PY
+}
+
+run_overflow_case() {
+	local capture="$tmp/overflow.typescript"
+	{
+		sleep 6
+		printf '\033[5~\t\033[5~\r'
+	} | env CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+		script -q -e -c "bash '$tmp/child.sh' overflow" "$capture" >/dev/null
+	python3 - "$capture" <<'PY'
+from pathlib import Path
+import sys
+
+capture = Path(sys.argv[1]).read_bytes()
+for text in (b"main line 60", b"diagnostic line 30", b"overflow child completed",
+             b"Output exceeded the visible pane height", "█".encode()):
+    if text not in capture:
+        raise SystemExit(f"FAIL ncurses overflow review missing: {text.decode()}")
+print("PASS ncurses main/diagnostic scrollbars and exit review pause")
+PY
+}
+
+run_interactive_case
+run_overflow_case

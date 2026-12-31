@@ -37,7 +37,7 @@ cat > "$tmp/input-test.sh" <<'EOF'
 source "$CORE_ROOT/lib/message.func"
 msg_input "Input: " input_value
 printf '\ninput=%s\n' "$input_value"
-msg_password "Password: " password_value
+msg_secret "Password: " password_value
 printf '\npassword=%s\n' "$password_value"
 msg_pause
 printf 'pause=done\n'

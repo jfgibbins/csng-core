@@ -31,15 +31,15 @@ var_unprivileged="${var_unprivileged:-1}"
 # header_info "$APP"
 # variables
 
-header_info "Community Scripts" "Preparing the Ubuntu container environment"
+header_info "Community  Scripts" "Preparing the Ubuntu container environment"
 
 # # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
-sleep 4
+sleep 2
 msg_ok "Presentation test: Ubuntu environment ready"
 
 # Presentation test: fill the main panel to verify its scrolling behavior.
-for ((i = 1; i <= 5; i++)); do
+for ((i = 1; i <= 60; i++)); do
 	printf -v test_line '%02d' "$i"
 	msg_ok "Presentation test: main panel line ${test_line}"
 done
@@ -64,14 +64,16 @@ function update_script() {
 
 # mode=userdefaults start
 # build_container
-description
+description # intentional command not found for diag window
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 
-# msg_input "Input: " input_value
+msg_pause
 
-# msg_password "Password: " password_value
+msg_input "Input: " input_value
 
-# msg_pause
-sleep 2
+msg_password "Password: " password_value
+
+msg_ok "Collected input: ${input_value}"
+msg_ok "Collected password: ${password_value}"

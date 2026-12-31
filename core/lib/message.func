@@ -341,39 +341,112 @@ _msg_input_prompt() {
 	printf '%b' "$formatted_prompt"
 }
 
+_msg_read_begin() {
+	if declare -F ncurses_input_begin > /dev/null; then
+		local status
+		if ncurses_input_begin "${1:-visible}"; then
+			return 0
+		else
+			status=$?
+		fi
+		((status == 2)) && return 0
+		return "$status"
+	fi
+	return 0
+}
+
+_msg_read_end() {
+	if declare -F ncurses_input_end > /dev/null; then
+		ncurses_input_end
+	fi
+}
+
 # Read a normal, visible line of input.
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_input() {
-	local prompt="${1:-}" variable="${2:-REPLY}" value
-	local status
+	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status ncurses_input=false
 	stop_spinner
+	tty_settings="$(stty -g < /dev/tty)" || return $?
+	stty echo icanon icrnl < /dev/tty || return $?
 	_msg_input_prompt "$prompt"
+	if declare -F ncurses_input_begin > /dev/null; then
+		if ncurses_input_begin visible; then
+			ncurses_input=true
+		else
+			status=$?
+			if ((status != 2)); then
+				stty "$tty_settings" < /dev/tty || return $?
+				return "$status"
+			fi
+		fi
+	fi
 	IFS= read -r value < /dev/tty || {
 		status=$?
+		stty "$tty_settings" < /dev/tty || return $?
+		[[ "$ncurses_input" == true ]] && _msg_read_end
 		return "$status"
 	}
+	stty "$tty_settings" < /dev/tty || {
+		status=$?
+		[[ "$ncurses_input" == true ]] && _msg_read_end
+		return "$status"
+	}
+	if [[ "$ncurses_input" == true ]]; then
+		printf '%s\n' "$value"
+		_msg_read_end || return $?
+	fi
 	printf -v "$variable" '%s' "$value"
 }
 
 # Read a password silently using Bash's built-in read support.
 # Args: prompt, optional variable name (defaults to REPLY).
-msg_password() {
-	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status
+msg_secret() {
+	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status ncurses_input=false
 	stop_spinner
 	tty_settings="$(stty -g < /dev/tty)" || return $?
-	stty -echo < /dev/tty || return $?
+	stty -echo icanon icrnl < /dev/tty || return $?
 	_msg_input_prompt "$prompt" password
+	if declare -F ncurses_input_begin > /dev/null; then
+		if ncurses_input_begin secret; then
+			ncurses_input=true
+		else
+			status=$?
+			if ((status != 2)); then
+				stty "$tty_settings" < /dev/tty || return $?
+				return "$status"
+			fi
+		fi
+	fi
 	IFS= read -r value < /dev/tty
 	status=$?
-	stty "$tty_settings" < /dev/tty || return $?
+	stty "$tty_settings" < /dev/tty || {
+		local restore_status=$?
+		[[ "$ncurses_input" == true ]] && _msg_read_end
+		return "$restore_status"
+	}
 	printf '\n'
+	if [[ "$ncurses_input" == true ]]; then
+		_msg_read_end || return $?
+	fi
 	((status == 0)) || return "$status"
 	printf -v "$variable" '%s' "$value"
+}
+
+msg_password() {
+	msg_secret "$@"
 }
 # Pause until a single key is pressed.
 # Args: optional prompt (defaults to the standard continuation message).
 msg_pause() {
 	local prompt="${1:-Press any key to continue...}" key
+	if declare -F ncurses_pause > /dev/null; then
+		if ncurses_pause "$prompt"; then
+			return 0
+		else
+			local status=$?
+			((status == 2)) || return "$status"
+		fi
+	fi
 	msg_info "$prompt"
 	IFS= read -r -s -n 1 key < /dev/tty || {
 		local status=$?
@@ -421,7 +494,11 @@ msg_info() {
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}"
+			_msg_read_begin || return $?
 			read -r < /dev/tty
+			local status=$?
+			_msg_read_end || return $?
+			((status == 0)) || return "$status"
 		fi
 
 		return
@@ -433,7 +510,11 @@ msg_info() {
 	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 		stop_spinner
 		printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}"
+		_msg_read_begin || return $?
 		read -r < /dev/tty
+		local status=$?
+		_msg_read_end || return $?
+		((status == 0)) || return "$status"
 	fi
 }
 

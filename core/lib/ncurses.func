@@ -10,10 +10,77 @@ _CSNG_NCURSES_LOADED=1
 : "${CSNG_NCURSES_MIN_WIDTH:=100}"
 : "${CSNG_NCURSES_MIN_HEIGHT:=40}"
 
+_ncurses_wait_for_marker() {
+	local marker="$1" expected="${2:-present}" attempts=0
+	while ((attempts < 500)); do
+		if [[ "$expected" == present && -e "$marker" ]] ||
+			[[ "$expected" == absent && ! -e "$marker" ]]; then
+			return 0
+		fi
+		kill -0 "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || break
+		sleep 0.01
+		((attempts+=1))
+	done
+	printf 'ncurses renderer did not acknowledge %s\n' "${marker##*/}" >&2
+	return 1
+}
+
+_ncurses_wait_for_review() {
+	local marker="$_CSNG_NCURSES_TMPDIR/review_done"
+	while [[ ! -e "$marker" ]]; do
+		if ! kill -0 "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null; then
+			printf 'ncurses renderer exited before acknowledging review_done\n' >&2
+			return 1
+		fi
+		sleep 0.05
+	done
+}
+
+ncurses_input_begin() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	rm -f -- "$_CSNG_NCURSES_TMPDIR/input_ready"
+	printf '__input_begin__\0%s\0' "${1:-visible}" >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/input_ready"
+}
+
+ncurses_input_end() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
+	printf '__input_end__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/input_ready" absent
+}
+
+ncurses_sync() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
+	rm -f -- "$_CSNG_NCURSES_TMPDIR/frame_ready"
+	printf '__flush__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/frame_ready"
+}
+
+ncurses_pause() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	declare -F stop_spinner >/dev/null && stop_spinner
+	local prompt="${1:-Press any key to continue...}"
+	if [[ "$prompt" != "Press any key to continue..." ]]; then
+		prompt+=". Press any key to continue."
+	fi
+	printf '\n%b[PAUSE]%b %s\n' "${DBG:-}" "${CL:-}" "$prompt"
+	printf '__status__\0Navigation: Tab switches panes; arrows/PageUp/PageDown scroll; Home/End jump.\0' \
+		>&"$_CSNG_NCURSES_CONTROL_FD"
+	rm -f -- "$_CSNG_NCURSES_TMPDIR/review_done"
+	printf '__review_begin__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_review
+}
+
 _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
 	declare -F stop_spinner >/dev/null && stop_spinner
+	ncurses_sync || printf 'Unable to flush final ncurses frame before shutdown\n' >&2
+	if [[ -e "$_CSNG_NCURSES_TMPDIR/scrollbars_active" ]] &&
+		declare -F msg_pause >/dev/null; then
+		msg_pause "Output exceeded the visible pane height" ||
+			printf 'Unable to wait for ncurses output review\n' >&2
+	fi
 	# Tell the renderer to drain both output streams and perform one final draw.
 	printf '__shutdown__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD" 2>/dev/null || true
 	exec 1>&- 2>&-
@@ -84,11 +151,13 @@ import os
 import select
 import signal
 import textwrap
+import unicodedata
 
 def renderer(screen):
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(0)))
     curses.curs_set(0)
-    screen.keypad(False)
+    screen.keypad(True)
+    screen.nodelay(True)
 
     base = os.environ["CSNG_NCURSES_TMPDIR"]
     streams = {
@@ -124,6 +193,18 @@ def renderer(screen):
     control_pending = b""
     shutdown_requested = False
     final_draw_pending = False
+    flush_requested = False
+    flush_ack_pending = False
+    input_paused = False
+    input_drawn = False
+    input_secret = False
+    review_mode = False
+    status_text = ""
+    dirty = True
+    scroll_top = {"main": 0, "diag": 0}
+    follow_bottom = {"main": True, "diag": True}
+    pane_stats = {"main": (0, 0), "diag": (0, 0)}
+    focused_pane = "main"
     open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
@@ -238,31 +319,115 @@ def renderer(screen):
         if len(buffers[name]) > 4000:
             buffers[name] = buffers[name][-4000:]
 
-    def draw_text(win, lines, top, left, height, width, wrap=True, center=False):
-        if height <= 0 or width <= 0:
-            return
+    def drain_output_streams():
+        for name in ("main", "diag"):
+            while True:
+                try:
+                    pending = os.read(streams[name], 65536)
+                except BlockingIOError:
+                    break
+                if not pending:
+                    break
+                receive(name, pending)
+
+    def cell_width(char, next_char=""):
+        codepoint = ord(char)
+        if (unicodedata.category(char) in ("Mn", "Me", "Cf") or
+                0xFE00 <= codepoint <= 0xFE0F or
+                0xE0100 <= codepoint <= 0xE01EF or
+                0x1F3FB <= codepoint <= 0x1F3FF):
+            return 0
+        width = 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+        return 2 if next_char == "\ufe0f" else width
+
+    def layout_text(lines, width, wrap=True):
         rendered = []
         for line in lines:
             row = []
-            for segment, attr in line:
-                for char in segment:
-                    count = 8 - (len(row) % 8) if char == "\t" else (2 if ord(char) > 0xFFFF else 1)
-                    row.extend([(" ", attr)] * count if char == "\t" else [(char, attr)])
+            column = 0
+            chars = [(char, attr) for segment, attr in line for char in segment]
+            for index, (char, attr) in enumerate(chars):
+                next_char = chars[index + 1][0] if index + 1 < len(chars) else ""
+                if char == "\t":
+                    count = 8 - (column % 8)
+                    if wrap and column + count > width and row:
+                        rendered.append(row)
+                        row = []
+                        column = 0
+                        count = min(8, width)
+                    elif not wrap and column + count > width:
+                        count = max(0, width - column)
+                    row.extend([(" ", attr)] * count)
+                    column += count
+                    continue
+                char_width = cell_width(char, next_char)
+                if wrap and char_width and column + char_width > width and row:
+                    rendered.append(row)
+                    row = []
+                    column = 0
+                elif not wrap and char_width and column + char_width > width:
+                    break
+                row.append((char, attr))
+                column += char_width
             if wrap:
-                rendered.extend([row[i:i + width] for i in range(0, len(row), width)] or [[]])
+                rendered.append(row)
             else:
-                rendered.append(row[:width])
-        for row_index, row in enumerate(rendered[-height:]):
-            row_width = sum(2 if ord(char) > 0xFFFF else 1 for char, _ in row)
+                rendered.append(row)
+        return rendered
+
+    def draw_text(win, lines, top, left, height, width, wrap=True, center=False,
+                  offset=0, follow=True):
+        if height <= 0 or width <= 0:
+            return 0, 0
+        rendered = layout_text(lines, width, wrap)
+        total = len(rendered)
+        max_offset = max(0, total - height)
+        start = max_offset if follow else min(max(0, offset), max_offset)
+        visible = rendered[start:start + height]
+        for row_index, row in enumerate(visible):
+            row_width = sum(
+                cell_width(char, row[index + 1][0] if index + 1 < len(row) else "")
+                for index, (char, _) in enumerate(row)
+            )
             col = max(0, (width - row_width) // 2) if center else 0
-            for char, attr in row:
+            for index, (char, attr) in enumerate(row):
                 try:
                     win.addstr(top + row_index, left + col, char, attr)
                 except curses.error:
                     pass
-                col += 2 if ord(char) > 0xFFFF else 1
+                col += cell_width(
+                    char, row[index + 1][0] if index + 1 < len(row) else ""
+                )
                 if col >= width:
                     break
+        return total, start
+
+    def draw_scrollbar(y, x, height, total, visible, start, focused):
+        if height <= 0 or total <= visible:
+            return
+        thumb_height = max(1, (height * visible) // total)
+        max_start = max(1, total - visible)
+        thumb_start = (start * (height - thumb_height)) // max_start
+        track_attr = base_attr | curses.A_DIM
+        thumb_attr = base_attr | curses.A_REVERSE
+        if focused:
+            thumb_attr |= curses.A_BOLD
+        for index in range(height):
+            char = "█" if thumb_start <= index < thumb_start + thumb_height else "│"
+            try:
+                screen.addstr(y + index, x, char, thumb_attr if char == "█" else track_attr)
+            except curses.error:
+                pass
+
+    def scroll_pane(name, amount=None, target=None):
+        total, visible = pane_stats[name]
+        max_start = max(0, total - visible)
+        if target is not None:
+            scroll_top[name] = target
+        elif amount is not None:
+            scroll_top[name] += amount
+        scroll_top[name] = min(max(0, scroll_top[name]), max_start)
+        follow_bottom[name] = scroll_top[name] == max_start
 
     def draw_border(y, x, height, width, top=True, bottom=True,
                     left=True, right=True, top_left="╔", top_right="╗",
@@ -284,11 +449,15 @@ def renderer(screen):
             pass
 
 
+    last_size = (0, 0)
     while True:
         rows, cols = screen.getmaxyx()
         if rows < 8 or cols < 30:
             curses.napms(200)
             continue
+        if (rows, cols) != last_size:
+            dirty = True
+            last_size = (rows, cols)
 
         ready, _, _ = select.select(list(streams.values()), [], [], 0.05)
         for fd in ready:
@@ -302,19 +471,103 @@ def renderer(screen):
                     # Process complete NUL-delimited name/description pairs.
                     control_pending += data
                     parts = control_pending.split(b"\0")
-                    # A header is exactly two NUL-terminated fields. FIFO
-                    # reads may split between them, so retain incomplete pairs.
+                    # Control messages are NUL-delimited pairs.
                     complete_fields = len(parts) - 1
                     complete_fields -= complete_fields % 2
                     for index in range(0, complete_fields, 2):
-                        if parts[index] == b"__shutdown__":
+                        command = parts[index]
+                        argument = parts[index + 1]
+                        if command == b"__shutdown__":
                             shutdown_requested = True
+                            dirty = True
+                        elif command == b"__flush__":
+                            flush_requested = True
+                            flush_ack_pending = True
+                        elif command == b"__input_begin__":
+                            drain_output_streams()
+                            input_paused = True
+                            input_drawn = False
+                            input_secret = argument == b"secret"
+                            follow_bottom["main"] = True
+                            dirty = True
+                        elif command == b"__input_end__":
+                            input_paused = False
+                            input_drawn = False
+                            dirty = True
+                            curses.flushinp()
+                            screen.clearok(True)
+                            try:
+                                os.unlink(os.path.join(base, "input_ready"))
+                            except FileNotFoundError:
+                                pass
+                        elif command == b"__review_begin__":
+                            drain_output_streams()
+                            review_mode = True
+                            dirty = True
+                        elif command == b"__status__":
+                            status_text = argument.decode("utf-8", errors="replace")
+                            dirty = True
                         else:
-                            header_name = parts[index].decode("utf-8", errors="replace")
-                            header_description = parts[index + 1].decode("utf-8", errors="replace")
+                            header_name = command.decode("utf-8", errors="replace")
+                            header_description = argument.decode("utf-8", errors="replace")
+                            if not input_paused:
+                                dirty = True
                     control_pending = b"\0".join(parts[complete_fields:])
                 else:
                     receive(name, data)
+                    if not input_paused:
+                        dirty = True
+
+        if flush_requested:
+            drain_output_streams()
+            flush_requested = False
+            dirty = True
+
+        if not input_paused:
+            navigation_keys = (
+                9, curses.KEY_PPAGE, curses.KEY_NPAGE, curses.KEY_UP,
+                curses.KEY_DOWN, curses.KEY_HOME, curses.KEY_END,
+            )
+            for _ in range(32):
+                key = screen.getch()
+                if key == -1:
+                    break
+                if review_mode and key not in navigation_keys:
+                    review_mode = False
+                    status_text = ""
+                    open(os.path.join(base, "review_done"), "w").close()
+                    dirty = True
+                    continue
+                if key == 9:
+                    if received["diag"]:
+                        focused_pane = "diag" if focused_pane == "main" else "main"
+                        dirty = True
+                    continue
+                page_size = max(1, pane_stats[focused_pane][1] - 1)
+                total, visible = pane_stats[focused_pane]
+                if key == curses.KEY_PPAGE:
+                    scroll_pane(focused_pane, -page_size)
+                    dirty = True
+                elif key == curses.KEY_NPAGE:
+                    scroll_pane(focused_pane, page_size)
+                    dirty = True
+                elif key == curses.KEY_UP:
+                    scroll_pane(focused_pane, -1)
+                    dirty = True
+                elif key == curses.KEY_DOWN:
+                    scroll_pane(focused_pane, 1)
+                    dirty = True
+                elif key == curses.KEY_HOME:
+                    scroll_pane(focused_pane, target=0)
+                    dirty = True
+                elif key == curses.KEY_END:
+                    scroll_pane(focused_pane, target=max(0, total - visible))
+                    dirty = True
+
+        if input_paused and input_drawn:
+            continue
+        if not dirty:
+            continue
 
         screen.bkgd(" ", base_attr)
         screen.erase()
@@ -361,6 +614,7 @@ def renderer(screen):
             except curses.error:
                 pass
 
+        main_total = main_view_height = 0
         if main_height >= 2:
             draw_border(main_top, 0, main_height, left_width,
                         top=not header_visible, bottom=False,
@@ -368,8 +622,17 @@ def renderer(screen):
             draw_border(main_top, left_width - 1, main_height, right_width + 1,
                         top=not header_visible, bottom=False,
                         left=False, right=True, top_left="╔", top_right="╗")
-            draw_text(screen, buffers["main"], main_top + 1, 1,
-                      max(0, main_height - 2), max(1, left_width - 2))
+            main_view_height = max(0, main_height - 2)
+            main_total, main_start = draw_text(
+                screen, buffers["main"], main_top + 1, 1, main_view_height,
+                max(1, left_width - 3), offset=scroll_top["main"],
+                follow=follow_bottom["main"]
+            )
+            scroll_top["main"] = main_start
+            pane_stats["main"] = (main_total, main_view_height)
+            draw_scrollbar(main_top + 1, left_width - 2, main_view_height,
+                           main_total, main_view_height, main_start,
+                           focused_pane == "main")
             if description_lines:
                 draw_text(screen, description_lines, main_top + 1, left_width + 1,
                           max(0, main_height - 2), max(1, right_width - 3))
@@ -379,6 +642,8 @@ def renderer(screen):
                                   "═" * (cols - left_width - 1) + "╗")
                 except curses.error:
                     pass
+        else:
+            pane_stats["main"] = (0, 0)
 
         if diag_visible:
             draw_border(diag_top, 0, diag_height, cols, top=False, bottom=False)
@@ -387,8 +652,19 @@ def renderer(screen):
                               "╩" + "═" * (cols - left_width - 1) + "╣")
             except curses.error:
                 pass
-            draw_text(screen, buffers["diag"], diag_top + 1, 1,
-                      max(0, diag_height - 2), max(1, cols - 2))
+            diag_view_height = max(0, diag_height - 2)
+            diag_total, diag_start = draw_text(
+                screen, buffers["diag"], diag_top + 1, 1, diag_view_height,
+                max(1, cols - 3), offset=scroll_top["diag"],
+                follow=follow_bottom["diag"]
+            )
+            scroll_top["diag"] = diag_start
+            pane_stats["diag"] = (diag_total, diag_view_height)
+            draw_scrollbar(diag_top + 1, cols - 2, diag_view_height,
+                           diag_total, diag_view_height, diag_start,
+                           focused_pane == "diag")
+            if main_total > main_view_height or diag_total > diag_view_height:
+                open(os.path.join(base, "scrollbars_active"), "a").close()
             # Diagnostics occupy the full-width bottom pane: the vertical
             # middle divider ends at the shared ╩ junction, not at the bottom.
             try:
@@ -396,6 +672,11 @@ def renderer(screen):
             except curses.error:
                 pass
         else:
+            pane_stats["diag"] = (0, 0)
+            if focused_pane == "diag":
+                focused_pane = "main"
+            if main_total > main_view_height:
+                open(os.path.join(base, "scrollbars_active"), "a").close()
             # With no stderr, the split middle panes end at the bottom border.
             try:
                 screen.addstr(usable_bottom, 0, "╚" + "═" * (left_width - 2) +
@@ -403,21 +684,50 @@ def renderer(screen):
             except curses.error:
                 pass
 
+        if status_text:
+            try:
+                screen.addnstr(rows - 2, 0, status_text, max(0, cols - 1),
+                               base_attr | curses.A_BOLD)
+            except curses.error:
+                pass
+
+        if input_paused and not input_secret and main_view_height > 0:
+            main_rows = layout_text(buffers["main"], max(1, left_width - 3))
+            visible_rows = main_rows[main_start:main_start + main_view_height]
+            if visible_rows:
+                row = visible_rows[-1]
+                row_width = sum(
+                    cell_width(char, row[index + 1][0] if index + 1 < len(row) else "")
+                    for index, (char, _) in enumerate(row)
+                )
+                cursor_y = main_top + len(visible_rows)
+                cursor_x = min(left_width - 3, 1 + row_width)
+                try:
+                    screen.move(cursor_y, cursor_x)
+                    curses.curs_set(1)
+                except curses.error:
+                    pass
+        else:
+            try:
+                curses.curs_set(0)
+            except curses.error:
+                pass
+
         screen.noutrefresh()
         curses.doupdate()
+        dirty = False
+        if input_paused and not input_drawn:
+            open(os.path.join(base, "input_ready"), "w").close()
+            input_drawn = True
+        if flush_ack_pending:
+            open(os.path.join(base, "frame_ready"), "w").close()
+            flush_ack_pending = False
         if shutdown_requested and not final_draw_pending:
             # The control marker is written only after the caller has stopped
             # writing stdout/stderr. Drain every byte already queued, then draw
             # the complete final frame on the next iteration.
-            for name in ("main", "diag"):
-                while True:
-                    try:
-                        pending = os.read(streams[name], 65536)
-                    except BlockingIOError:
-                        break
-                    if not pending:
-                        break
-                    receive(name, pending)
+            drain_output_streams()
+            dirty = True
             final_draw_pending = True
             continue
         if final_draw_pending:
