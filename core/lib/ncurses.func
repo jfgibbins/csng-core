@@ -276,7 +276,7 @@ def renderer(screen):
                 if name == "control":
                     # Process complete NUL-delimited name/description pairs.
                     control_pending += data
-                    parts = control_pending.split(b"\\0")
+                    parts = control_pending.split(b"\0")
                     # A header is exactly two NUL-terminated fields. FIFO
                     # reads may split between them, so retain incomplete pairs.
                     complete_fields = len(parts) - 1
@@ -287,7 +287,7 @@ def renderer(screen):
                         else:
                             header_name = parts[index].decode("utf-8", errors="replace")
                             header_description = parts[index + 1].decode("utf-8", errors="replace")
-                    control_pending = b"\\0".join(parts[complete_fields:])
+                    control_pending = b"\0".join(parts[complete_fields:])
                 else:
                     receive(name, data)
 
