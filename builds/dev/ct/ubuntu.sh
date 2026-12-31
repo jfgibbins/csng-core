@@ -32,9 +32,11 @@ var_unprivileged="${var_unprivileged:-1}"
 # header_info "$APP"
 # variables
 
+ncurses_header "name" "description"
+
 # # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
-sleep 4
+sleep 2
 msg_ok "Presentation test: Ubuntu environment ready"
 
 # Presentation test: fill the main panel to verify its scrolling behavior.
@@ -73,3 +75,4 @@ echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 # msg_password "Password: " password_value
 
 # msg_pause
+sleep 2
