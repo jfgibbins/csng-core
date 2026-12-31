@@ -41,7 +41,68 @@ _CSNG_LOADED_MODULES+=(core/api/api.func)
 # 2. Build UI functions
 # ==============================================================================
 variables() {
-	:
+	if [[ -n "${var_os:-}" && "$var_os" =~ [[:space:][:upper:]] ]]; then
+		local os_raw="$var_os"
+		var_os="${var_os,,}"
+		var_os="${var_os//[[:space:]]/}"
+		export var_os
+		msg_warn "var_os was '${os_raw}', which is not a template name - using '${var_os}'"
+	fi
+
+	NSAPP="${APP,,}"
+	NSAPP="${NSAPP// /}"
+	if [[ -z "${var_install:-}" ]]; then
+		case "${var_method:-normal}" in
+			clone | template | update) ;;
+			*) var_install="${NSAPP}-install" ;;
+		esac
+	fi
+	INTEGER='^[0-9]+([.][0-9]+)?$'
+	PVEHOST_NAME="$(hostname 2> /dev/null || uname -n)"
+	DIAGNOSTICS="yes"
+	METHOD="default"
+	RANDOM_UUID="$(cat /proc/sys/kernel/random/uuid)"
+	EXECUTION_ID="${RANDOM_UUID}"
+	export RANDOM_UUID EXECUTION_ID
+
+	SESSION_ID="${RANDOM_UUID:0:8}"
+	BUILD_LOG="/tmp/create-lxc-${SESSION_ID}.log"
+	combined_log="/tmp/install-${SESSION_ID}-combined.log"
+	CTTYPE="${CTTYPE:-${CT_TYPE:-1}}"
+
+	local ubuntu_version="26.04" debian_version="13" alpine_version="3.23"
+	local ubuntu_codename="resolute" debian_codename="trixie"
+	if declare -p OS_LATEST_VERSION > /dev/null 2>&1; then
+		ubuntu_version="${OS_LATEST_VERSION[ubuntu]:-$ubuntu_version}"
+		debian_version="${OS_LATEST_VERSION[debian]:-$debian_version}"
+		alpine_version="${OS_LATEST_VERSION[alpine]:-$alpine_version}"
+	fi
+	if declare -p OS_CODENAME > /dev/null 2>&1; then
+		ubuntu_codename="${OS_CODENAME["ubuntu:${ubuntu_version}"]:-$ubuntu_codename}"
+		debian_codename="${OS_CODENAME["debian:${debian_version}"]:-$debian_codename}"
+	fi
+	DEBIAN_DEFAULT_CODENAME="${DEBIAN_DEFAULT_CODENAME:-$debian_codename}"
+	UBUNTU_DEFAULT_CODENAME="${UBUNTU_DEFAULT_CODENAME:-$ubuntu_codename}"
+	ALPINE_DEFAULT_VERSION="${ALPINE_DEFAULT_VERSION:-$alpine_version}"
+
+	if [[ "${DEV_MODE_LOGS:-false}" == "true" ]]; then
+		mkdir -p /var/log/community-scripts
+		BUILD_LOG="/var/log/community-scripts/create-lxc-${SESSION_ID}-$(date +%Y%m%d_%H%M%S).log"
+		combined_log="/var/log/community-scripts/install-${SESSION_ID}-combined-$(date +%Y%m%d_%H%M%S).log"
+	fi
+
+	command -v pveversion > /dev/null 2>&1 || PVEVERSION="N/A"
+	KERNEL_VERSION="$(uname -r)"
+
+	if [[ -n "${var_cpu:-}" && "$var_cpu" =~ ^[0-9]+$ ]]; then
+		export APP_DEFAULT_CPU="$var_cpu"
+	fi
+	if [[ -n "${var_ram:-}" && "$var_ram" =~ ^[0-9]+$ ]]; then
+		export APP_DEFAULT_RAM="$var_ram"
+	fi
+	if [[ -n "${var_disk:-}" && "$var_disk" =~ ^[0-9]+$ ]]; then
+		export APP_DEFAULT_DISK="$var_disk"
+	fi
 }
 
 run_preflight() {
