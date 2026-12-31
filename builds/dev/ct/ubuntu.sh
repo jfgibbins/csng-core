@@ -8,7 +8,6 @@ source "$_csng_boot" || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.github
 # Source: https://ubuntu.com/
 
 APP="Ubuntu"
-sleep 5
 
 var_tags="${var_tags:-os}"
 var_cpu="${var_cpu:-1}"
@@ -36,7 +35,7 @@ ncurses_header "Ubuntu Setup" "Preparing the Ubuntu container environment"
 
 # # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
-sleep 2
+sleep 4
 msg_ok "Presentation test: Ubuntu environment ready"
 
 # Presentation test: fill the main panel to verify its scrolling behavior.

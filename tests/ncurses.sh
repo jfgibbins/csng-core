@@ -35,8 +35,10 @@ case "$1" in
 	boundary | height-boundary)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
 		ncurses_header "Fallback title" "Regular terminal"
-		VERBOSE=yes
+		VERBOSE=no
+		is_alpine() { return 1; }
 		msg_info "fallback message"
+		sleep 0.3
 		msg_ok "fallback completion"
 		printf 'fallback stderr\n' >&2
 		;;
@@ -44,11 +46,13 @@ case "$1" in
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		printf 'before header stdout\n'
 		ncurses_header "Ncurses test" "Header description"
+		set -m
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "spinner message"
 		sleep 0.3
 		msg_ok "completed message"
+		if description; then :; fi
 		printf 'stderr diagnostics\n' >&2
 		;;
 esac
@@ -86,6 +90,7 @@ expected = {
         b"Header description",
         b"spinner message",
         b"completed message",
+        b"description: command not found",
         b"stderr diagnostics",
     ),
     "override": (
@@ -97,6 +102,8 @@ expected = {
 missing = [text.decode() for text in expected if text not in capture]
 if missing:
     raise SystemExit(f"FAIL ncurses {mode} case missing: {', '.join(missing)}")
+if mode in ("default", "override") and b"Terminated" in capture:
+    raise SystemExit("FAIL ncurses spinner shutdown leaked a Terminated notice")
 print(f"PASS ncurses {mode} case")
 PY
 }

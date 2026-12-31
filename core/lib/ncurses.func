@@ -51,10 +51,10 @@ ncurses_header() {
 	local name="${1:-}" description="${2:-}"
 	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
 		printf '%s\0%s\0' "$name" "$description" >&"$_CSNG_NCURSES_CONTROL_FD"
-	else
-		[[ -n "$name" ]] && printf '%s\n' "$name"
-		[[ -n "$description" ]] && printf '%s\n' "$description"
+		return $?
 	fi
+	[[ -n "$name" ]] && printf '%s\n' "$name"
+	[[ -n "$description" ]] && printf '%s\n' "$description"
 	return 0
 }
 

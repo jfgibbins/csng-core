@@ -212,6 +212,7 @@ log_msg() {
 }
 
 spinner() {
+	trap 'exit 0' TERM
 	hash -r 2> /dev/null || true
 
 	local chars=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
@@ -236,12 +237,9 @@ _msg_spinner_start() {
 }
 
 stop_spinner() {
-	local pid child
+	local pid
 	for pid in "${_MSG_SPINNER_PIDS[@]:-}"; do
 		[[ "$pid" =~ ^[0-9]+$ ]] || continue
-		while IFS= read -r child; do
-			[[ "$child" =~ ^[0-9]+$ ]] && kill "$child" 2> /dev/null || true
-		done < <(pgrep -P "$pid" 2> /dev/null || true)
 		kill "$pid" 2> /dev/null || true
 		wait "$pid" 2> /dev/null || true
 	done
@@ -340,10 +338,9 @@ msg_notice() {
 	log_msg "[NOTICE] $msg"
 }
 
-# Display an input prompt in the main presentation panel when active.
+# Display an input prompt in the main pane when ncurses is active.
 _msg_input_prompt() {
 	local prompt="$1" formatted_prompt
-	stop_spinner
 	if [[ "${2:-}" == password ]]; then
 		formatted_prompt="${VERIFYPW}${INF}${prompt}${CL}"
 	else
@@ -361,6 +358,7 @@ _msg_input_prompt() {
 msg_input() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value
 	local status
+	stop_spinner
 	_msg_input_prompt "$prompt"
 	IFS= read -r value < /dev/tty || {
 		status=$?
@@ -373,6 +371,7 @@ msg_input() {
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_password() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status
+	stop_spinner
 	tty_settings="$(stty -g < /dev/tty)" || return $?
 	stty -echo < /dev/tty || return $?
 	_msg_input_prompt "$prompt" password
