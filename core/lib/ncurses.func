@@ -221,7 +221,11 @@ def renderer(screen):
         if height <= 0 or width <= 0:
             return
         rendered = []
-        for line in lines:
+        # A newline leaves the terminal cursor at the start of the next line.
+        # That unfinished cursor line is not an additional visible blank line.
+        # Keep intentional blank lines, but omit the final empty buffer row.
+        visible_lines = lines[:-1] if lines and not lines[-1] else lines
+        for line in visible_lines:
             row = []
             for segment, attr in line:
                 for char in segment:
