@@ -305,18 +305,18 @@ def renderer(screen):
         header_content_height = max(len(name_lines), len(description_lines))
         header_height = max(3, header_content_height + 2) if header_visible else 0
 
-        # Keep the right sidebar and full-width diagnostics pane in the layout
-        # even before either receives content. The final two rows remain free
-        # for the future progress bar and the shell prompt.
-        diag_height = max(3, min(rows // 4, usable_bottom // 2))
+        # The right-hand sidebar is permanent. The diagnostics pane is
+        # allocated only after stderr actually supplies data.
+        diag_visible = received["diag"]
+        diag_height = max(3, min(rows // 4, usable_bottom // 2)) if diag_visible else 0
         max_header_height = max(3, usable_bottom - diag_height - 1)
         if header_visible:
             header_height = min(header_height, max_header_height)
         header_bottom = header_height - 1 if header_visible else 0
-        diag_top = usable_bottom - diag_height + 1
+        diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
 
         main_top = header_bottom if header_visible else 0
-        main_bottom = diag_top
+        main_bottom = diag_top - 1
         main_height = main_bottom - main_top + 1
 
         if header_visible:
@@ -342,6 +342,8 @@ def renderer(screen):
                         left=False, right=True, top_left="╔", top_right="╗")
             draw_text(screen, buffers["main"], main_top + 1, 1,
                       max(0, main_height - 2), max(1, left_width - 2))
+            draw_text(screen, buffers["diag"], main_top + 1, left_width,
+                      max(0, main_height - 2), max(1, right_width - 1))
             if not header_visible:
                 try:
                     screen.addstr(main_top, 0, "╔" + "═" * (left_width - 2) + "╦" +
@@ -349,7 +351,7 @@ def renderer(screen):
                 except curses.error:
                     pass
 
-        if diag_height >= 2:
+        if diag_visible:
             draw_border(diag_top, 0, diag_height, cols, top=False, bottom=False)
             try:
                 screen.addstr(diag_top, 0, "╠" + "═" * (left_width - 2) +
@@ -358,13 +360,19 @@ def renderer(screen):
                 pass
             draw_text(screen, buffers["diag"], diag_top + 1, 1,
                       max(0, diag_height - 2), max(1, cols - 2))
-
-        # The bottom boundary is permanent, whether diagnostics are visible or not.
-        try:
-            screen.addstr(usable_bottom, 0, "╚" + "═" * (left_width - 2) +
-                          "╩" + "═" * (cols - left_width - 1) + "╝")
-        except curses.error:
-            pass
+            # Diagnostics occupy the full-width bottom pane: the vertical
+            # middle divider ends at the shared ╩ junction, not at the bottom.
+            try:
+                screen.addstr(usable_bottom, 0, "╚" + "═" * (cols - 2) + "╝")
+            except curses.error:
+                pass
+        else:
+            # With no stderr, the split middle panes end at the bottom border.
+            try:
+                screen.addstr(usable_bottom, 0, "╚" + "═" * (left_width - 2) +
+                              "╩" + "═" * (cols - left_width - 1) + "╝")
+            except curses.error:
+                pass
 
         screen.noutrefresh()
         curses.doupdate()
