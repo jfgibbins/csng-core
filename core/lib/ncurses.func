@@ -299,12 +299,15 @@ def renderer(screen):
 
         description_left = max(2, cols // 2)
         description_width = max(1, cols - description_left - 2)
-        description_lines = textwrap.wrap(
-            header_description, width=description_width,
-            replace_whitespace=False, drop_whitespace=True,
-            break_long_words=True, break_on_hyphens=False
-        ) if header_description else []
-        name_lines = header_name.splitlines() if header_name else []
+        description_lines = [
+            [(line, base_attr)]
+            for line in textwrap.wrap(
+                header_description, width=description_width,
+                replace_whitespace=False, drop_whitespace=True,
+                break_long_words=True, break_on_hyphens=False
+            )
+        ] if header_description else []
+        name_lines = [[(line, base_attr)] for line in header_name.splitlines()] if header_name else []
         header_visible = bool(header_name or header_description)
         header_content_height = max(len(name_lines), len(description_lines))
         header_height = max(3, header_content_height + 2) if header_visible else 0
