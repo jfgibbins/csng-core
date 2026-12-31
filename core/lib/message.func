@@ -102,9 +102,7 @@ _cs_drop_silent_record() {
 }
 
 _cs_reattach_output() {
-	# The presentation renderer owns stdout/stderr while ncurses is active.
-	# Hangup recovery must not detach application output from its capture FIFOs.
-	[[ "${_PRES_ACTIVE:-false}" == true || "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 0
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 0
 	[[ "${_CS_HANGUP:-}" == "1" ]] || return 0
 
 	local log="${_CS_HANGUP_LOG:-}"
@@ -163,7 +161,6 @@ _msg_print() {
 	local prefix="${1:-}" message="${2:-}" color_code="${3:-}" suffix="${4:-}" line_prefix="${BFR:-}"
 	prefix="${_CSNG_TIMING_PREFIX:-}$prefix"
 	unset _CSNG_TIMING_PREFIX
-	[[ "${_PRES_ACTIVE:-false}" == true ]] && line_prefix=""
 	printf '%b%s%b%s%b\n' "$line_prefix" "$prefix" "$color_code" "$message" "${CL:-}$suffix"
 }
 
@@ -195,6 +192,7 @@ is_alpine() {
 is_verbose_mode() {
 	local verbose="${VERBOSE:-${var_verbose:-no}}"
 	[[ "$verbose" != "no" ]] && return 0
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 1
 	[[ ! -t 2 && "${CS_ANIMATION_OK:-0}" != "1" ]]
 }
 
@@ -238,7 +236,6 @@ _msg_spinner_start() {
 }
 
 stop_spinner() {
-	declare -F presentation_status_stop > /dev/null && presentation_status_stop
 	local pid child
 	for pid in "${_MSG_SPINNER_PIDS[@]:-}"; do
 		[[ "$pid" =~ ^[0-9]+$ ]] || continue
@@ -250,8 +247,8 @@ stop_spinner() {
 	done
 	_MSG_SPINNER_PIDS=()
 	unset SPINNER_PID SPINNER_MSG
-	# ncurses owns terminal mode while the presentation is active.
-	[[ "${_PRES_ACTIVE:-false}" == true || "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || stty sane 2> /dev/null || true
+	# ncurses owns terminal mode while the display is active.
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || stty sane 2> /dev/null || true
 }
 
 strip_ansi() {
@@ -352,20 +349,10 @@ _msg_input_prompt() {
 	else
 		formatted_prompt="${QUESTION}${INF}${prompt}${CL}"
 	fi
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
-		presentation_prompt "$formatted_prompt"
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
+		printf '%b' "$formatted_prompt"
 	else
 		printf '%b' "$formatted_prompt" > /dev/tty
-	fi
-}
-
-# Persist only the display-safe response in the presentation transcript.
-_msg_input_complete() {
-	local display_value="$1"
-	# Password input is deliberately omitted from the visible transcript.
-	[[ -n "$display_value" ]] || return 0
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt_append > /dev/null; then
-		presentation_prompt_append "$display_value"
 	fi
 }
 
@@ -373,58 +360,33 @@ _msg_input_complete() {
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_input() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
-		local formatted_prompt="${QUESTION}${INF}${prompt}${CL}"
-		stop_spinner
-		presentation_prompt "$formatted_prompt" || return $?
-		value="$REPLY"
-	else
-		_msg_input_prompt "$prompt"
-		IFS= read -r value < /dev/tty || {
-			local status=$?
-			declare -F presentation_prompt_cancel > /dev/null && presentation_prompt_cancel
-			return "$status"
-		}
-	fi
+	local status
+	_msg_input_prompt "$prompt"
+	IFS= read -r value < /dev/tty || {
+		status=$?
+		return "$status"
+	}
 	printf -v "$variable" '%s' "$value"
-	_msg_input_complete "$value"
 }
 
 # Read a password silently using Bash's built-in read support.
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_password() {
 	local prompt="${1:-}" variable="${2:-REPLY}" value tty_settings status
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
-		local formatted_prompt="${VERIFYPW}${INF}${prompt}${CL}"
-		stop_spinner
-		presentation_prompt "$formatted_prompt" password || return $?
-		value="$REPLY"
-	else
-		tty_settings="$(stty -g < /dev/tty)" || return $?
-		stty -echo < /dev/tty || return $?
-		_msg_input_prompt "$prompt" password
-		IFS= read -r value < /dev/tty
-		status=$?
-		stty "$tty_settings" < /dev/tty || return $?
-		printf '\n' > /dev/tty
-		if ((status != 0)); then
-			declare -F presentation_prompt_cancel > /dev/null && presentation_prompt_cancel
-			return "$status"
-		fi
-	fi
+	tty_settings="$(stty -g < /dev/tty)" || return $?
+	stty -echo < /dev/tty || return $?
+	_msg_input_prompt "$prompt" password
+	IFS= read -r value < /dev/tty
+	status=$?
+	stty "$tty_settings" < /dev/tty || return $?
+	printf '\n' > /dev/tty
+	((status == 0)) || return "$status"
 	printf -v "$variable" '%s' "$value"
-	_msg_input_complete ""
 }
 # Pause until a single key is pressed.
 # Args: optional prompt (defaults to the standard continuation message).
 msg_pause() {
 	local prompt="${1:-Press any key to continue...}" key
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_prompt > /dev/null; then
-		stop_spinner
-		presentation_prompt "$prompt" key || return $?
-		presentation_status_remove
-		return 0
-	fi
 	msg_info "$prompt"
 	IFS= read -r -s -n 1 key < /dev/tty || {
 		local status=$?
@@ -432,8 +394,8 @@ msg_pause() {
 		return "$status"
 	}
 	stop_spinner
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_remove > /dev/null; then
-		presentation_status_remove
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
+		printf '\r\033[K' >&1
 	else
 		printf '\r\033[K' >&2
 	fi
@@ -469,21 +431,10 @@ msg_info() {
 	SPINNER_MSG="$msg"
 	_MSG_BLOCKS+=("$msg")
 
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_start > /dev/null; then
-		local timing_prefix="${_CSNG_TIMING_PREFIX:-}"
-		unset _CSNG_TIMING_PREFIX
-		presentation_status_start "$timing_prefix" "${INF}" "$msg" "${CL}"
-		return
-	fi
-
 	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
-		if [[ "${_PRES_ACTIVE:-false}" == true ]]; then
-			printf '%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
-		else
-			printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
-		fi
+		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}" >&2
@@ -557,13 +508,7 @@ msg_ok() {
 
 	((${#_MSG_BLOCKS[@]})) && unset '_MSG_BLOCKS[-1]'
 
-	if [[ "${_PRES_ACTIVE:-false}" == true ]] && declare -F presentation_status_complete > /dev/null; then
-		local timing_prefix="${_CSNG_TIMING_PREFIX:-}"
-		unset _CSNG_TIMING_PREFIX
-		presentation_status_complete "$timing_prefix" "$CM" "$msg" "$GN" "${CL}"
-	else
-		_msg_print "$CM" "$msg" "$GN"
-	fi
+	_msg_print "$CM" "$msg" "$GN"
 	log_msg "[OK] $msg"
 
 	local sanitized_key

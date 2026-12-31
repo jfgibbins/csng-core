@@ -19,32 +19,89 @@ python3 -c 'import curses' >/dev/null 2>&1 || {
 cat >"$tmp/child.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-source "$CORE_DIR/core/lib/ncurses.func"
-ncurses_init
-[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 
-printf 'before header stdout\n'
-ncurses_header "Ncurses test" "Header description"
-printf 'after header stdout\n'
-printf 'stderr diagnostics\n' >&2
+case "$1" in
+	boundary) stty rows 41 cols 100 < /dev/tty ;;
+	height-boundary) stty rows 40 cols 101 < /dev/tty ;;
+	default) stty rows 41 cols 101 < /dev/tty ;;
+	override) stty rows 24 cols 80 < /dev/tty ;;
+esac
+
+source "$CORE_DIR/core/lib/ncurses.func"
+source "$CORE_DIR/core/lib/message.func"
+ncurses_init
+
+case "$1" in
+	boundary | height-boundary)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
+		ncurses_header "Fallback title" "Regular terminal"
+		VERBOSE=yes
+		msg_info "fallback message"
+		msg_ok "fallback completion"
+		printf 'fallback stderr\n' >&2
+		;;
+	default | override)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		printf 'before header stdout\n'
+		ncurses_header "Ncurses test" "Header description"
+		VERBOSE=no
+		is_alpine() { return 1; }
+		msg_info "spinner message"
+		sleep 0.3
+		msg_ok "completed message"
+		printf 'stderr diagnostics\n' >&2
+		;;
+esac
 EOF
 
-CORE_DIR="$CORE_DIR" TERM=xterm-256color script -q -e -c "bash '$tmp/child.sh'" "$tmp/typescript" >/dev/null
-
-python3 - "$tmp/typescript" <<'PY'
+run_case() {
+	local mode="$1" capture="$tmp/$1.typescript"
+	shift
+	env "$@" CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+		script -q -e -c "bash '$tmp/child.sh' '$mode'" "$capture" >/dev/null
+	python3 - "$capture" "$mode" <<'PY'
 from pathlib import Path
 import sys
 
 capture = Path(sys.argv[1]).read_bytes()
-expected = (
-    b"before header stdout",
-    b"after header stdout",
-    b"stderr diagnostics",
-    b"Ncurses test",
-    b"Header description",
-)
+mode = sys.argv[2]
+expected = {
+    "boundary": (
+        b"fallback message",
+        b"fallback completion",
+        b"fallback stderr",
+        b"Fallback title",
+        b"Regular terminal",
+    ),
+    "height-boundary": (
+        b"fallback message",
+        b"fallback completion",
+        b"fallback stderr",
+        b"Fallback title",
+        b"Regular terminal",
+    ),
+    "default": (
+        b"before header stdout",
+        b"Ncurses test",
+        b"Header description",
+        b"spinner message",
+        b"completed message",
+        b"stderr diagnostics",
+    ),
+    "override": (
+        b"Ncurses test",
+        b"Header description",
+        b"completed message",
+    ),
+}[mode]
 missing = [text.decode() for text in expected if text not in capture]
 if missing:
-    raise SystemExit(f"FAIL ncurses output missing: {', '.join(missing)}")
-print("PASS ncurses header, stdout, stderr, and clean shutdown")
+    raise SystemExit(f"FAIL ncurses {mode} case missing: {', '.join(missing)}")
+print(f"PASS ncurses {mode} case")
 PY
+}
+
+run_case boundary
+run_case height-boundary
+run_case default
+run_case override CSNG_NCURSES_MIN_WIDTH=79 CSNG_NCURSES_MIN_HEIGHT=23

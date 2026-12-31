@@ -107,6 +107,19 @@ msg_warn "stdout severity routing check" > "$tmp/severity.stdout" 2> "$tmp/sever
 grep -Fq -- "[WARN] stdout severity routing check" "$tmp/severity.stdout" || fail "msg_warn did not print its [WARN] label to stdout"
 [[ ! -s "$tmp/severity.stderr" ]] || fail "severity message was written to stderr"
 
+# The message API remains independent of the retired alternate presentation.
+_LEGACY_PRESENTATION_USED=false
+presentation_status_stop() { _LEGACY_PRESENTATION_USED=true; }
+presentation_status_start() { _LEGACY_PRESENTATION_USED=true; }
+presentation_status_complete() { _LEGACY_PRESENTATION_USED=true; }
+_PRES_ACTIVE=true
+msg_info "ordinary message output" > "$tmp/ordinary-info.out"
+msg_ok "ordinary completion output" > "$tmp/ordinary-ok.out"
+unset _PRES_ACTIVE
+grep -Fq -- "ordinary message output" "$tmp/ordinary-info.out" || fail "msg_info depended on the retired presentation"
+grep -Fq -- "ordinary completion output" "$tmp/ordinary-ok.out" || fail "msg_ok depended on the retired presentation"
+[[ "$_LEGACY_PRESENTATION_USED" == false ]] || fail "message functions called the retired presentation"
+
 printf '\nSyslog severity messages (highest to lowest)\n'
 
 printf '\nEMERG\n'

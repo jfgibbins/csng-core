@@ -7,6 +7,9 @@
 [[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
 _CSNG_NCURSES_LOADED=1
 
+: "${CSNG_NCURSES_MIN_WIDTH:=100}"
+: "${CSNG_NCURSES_MIN_HEIGHT:=40}"
+
 _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
@@ -45,12 +48,27 @@ _ncurses_exit() {
 # Set the header's left-side application name and right-side description.
 # Passing an empty value clears that side; clearing both hides the header.
 ncurses_header() {
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 1
-	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
+	local name="${1:-}" description="${2:-}"
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
+		printf '%s\0%s\0' "$name" "$description" >&"$_CSNG_NCURSES_CONTROL_FD"
+	else
+		[[ -n "$name" ]] && printf '%s\n' "$name"
+		[[ -n "$description" ]] && printf '%s\n' "$description"
+	fi
+	return 0
 }
 
 ncurses_init() {
 	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
+	local _size="" _rows="" _cols=""
+	if [[ ! "$CSNG_NCURSES_MIN_WIDTH" =~ ^[0-9]+$ || ! "$CSNG_NCURSES_MIN_HEIGHT" =~ ^[0-9]+$ ]]; then
+		printf 'CSNG_NCURSES_MIN_WIDTH and CSNG_NCURSES_MIN_HEIGHT must be non-negative integers\n' >&2
+		return 2
+	fi
+	_size="$(stty size < /dev/tty 2>/dev/null)" || return 0
+	read -r _rows _cols <<< "$_size"
+	[[ "$_rows" =~ ^[0-9]+$ && "$_cols" =~ ^[0-9]+$ ]] || return 0
+	((10#$_cols > 10#$CSNG_NCURSES_MIN_WIDTH && 10#$_rows > 10#$CSNG_NCURSES_MIN_HEIGHT)) || return 0
 	command -v python3 >/dev/null 2>&1 || return 0
 	python3 -c 'import curses' >/dev/null 2>&1 || return 0
 	command -v infocmp >/dev/null 2>&1 || return 0
