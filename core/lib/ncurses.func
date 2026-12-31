@@ -4,20 +4,20 @@
 # NCURSES.FUNC — TERMINAL WINDOW PANES
 # ==============================================================================
 
-[[ -n "\${_CSNG_NCURSES_LOADED:-}" ]] && return 0
+[[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
 _CSNG_NCURSES_LOADED=1
 
 _ncurses_shutdown() {
-	[[ "\${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
 	# Restore the caller's terminal streams before stopping the renderer.
-	exec 1>&"\$_CSNG_NCURSES_ORIG_STDOUT" 2>&"\$_CSNG_NCURSES_ORIG_STDERR"
+	exec 1>&"$_CSNG_NCURSES_ORIG_STDOUT" 2>&"$_CSNG_NCURSES_ORIG_STDERR"
 	exec {_CSNG_NCURSES_ORIG_STDOUT}>&-
 	exec {_CSNG_NCURSES_ORIG_STDERR}>&-
 
-	kill "\${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
-	wait "\${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
-	rm -rf -- "\${_CSNG_NCURSES_TMPDIR:-}"
+	kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	wait "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	rm -rf -- "${_CSNG_NCURSES_TMPDIR:-}"
 
 	unset _CSNG_NCURSES_ACTIVE _CSNG_NCURSES_RENDER_PID
 	unset _CSNG_NCURSES_CONTROL_FD _CSNG_NCURSES_ORIG_STDOUT
@@ -34,8 +34,8 @@ _ncurses_exit() {
 # Set the header's left-side application name and right-side description.
 # Passing an empty value clears that side; clearing both hides the header.
 ncurses_header() {
-	[[ "\${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 1
-	printf '%s\\0%s\\0' "\${1:-}" "\${2:-}" >&"\$_CSNG_NCURSES_CONTROL_FD"
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 1
+	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
 }
 
 ncurses_init() {
@@ -44,9 +44,9 @@ ncurses_init() {
 	python3 -c 'import curses' >/dev/null 2>&1 || return 0
 	command -v infocmp >/dev/null 2>&1 || return 0
 	command -v tic >/dev/null 2>&1 || return 0
-	[[ -n "\${TERM:-}" ]] || return 0
+	[[ -n "${TERM:-}" ]] || return 0
 
-	_CSNG_NCURSES_TMPDIR="$(mktemp -d "\${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
+	_CSNG_NCURSES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
 	_CSNG_NCURSES_SCRIPT="$_CSNG_NCURSES_TMPDIR/panes.py"
 	mkfifo "$_CSNG_NCURSES_TMPDIR/stdout" "$_CSNG_NCURSES_TMPDIR/stderr" "$_CSNG_NCURSES_TMPDIR/control" || {
 		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
