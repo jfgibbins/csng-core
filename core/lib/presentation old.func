@@ -691,10 +691,19 @@ presentation_close() {
 header_info() {
 	local app="${APP:-${1:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-	local scripts_root="" banner_file="" banner
+	local scripts_root="" banner_file="" banner status
 	local -a banner_lines=()
 
 	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
+	if declare -F ncurses_set_header > /dev/null; then
+		if ncurses_set_header "$app" "${APP_DESC:-}"; then
+			return 0
+		else
+			status=$?
+		fi
+		((status == 2)) || return "$status"
+	fi
+
 	if command -v figlet > /dev/null 2>&1; then
 		mapfile -t banner_lines < <(figlet -w "${_PRES_BANNER_WIDTH:-100}" "$app")
 	else
@@ -756,5 +765,7 @@ presentation_header() {
 			printf '%s\n' "${left_line}${right_line}"
 		fi
 	done
-	[[ "$_PRES_ACTIVE" == true ]] && _presentation_redraw
+	if [[ "$_PRES_ACTIVE" == true ]]; then
+		_presentation_redraw
+	fi
 }

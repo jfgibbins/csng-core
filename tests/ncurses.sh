@@ -29,12 +29,16 @@ esac
 
 source "$CORE_DIR/core/lib/ncurses.func"
 source "$CORE_DIR/core/lib/message.func"
+source "$CORE_DIR/core/lib/presentation old.func"
 ncurses_init
 
 case "$1" in
 	boundary | height-boundary)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
-		ncurses_header "Fallback title" "Regular terminal"
+		figlet() { printf '%s\n' "${@: -1}"; }
+		APP="Fallback title"
+		APP_DESC="Regular terminal"
+		header_info
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "fallback message"
@@ -45,13 +49,15 @@ case "$1" in
 	default | override)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		printf 'before header stdout\n'
-		ncurses_header "Ncurses test" "Header description"
-		set -m
+		APP="Ncurses test"
+		APP_DESC="Header description"
+		header_info
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "spinner message"
 		sleep 0.3
 		msg_ok "completed message"
+		msg_custom "$CREATING" "$GN" "formatted custom message"
 		if description; then :; fi
 		printf 'stderr diagnostics\n' >&2
 		;;
@@ -90,6 +96,7 @@ expected = {
         b"Header description",
         b"spinner message",
         b"completed message",
+        b"formatted custom message",
         b"description: command not found",
         b"stderr diagnostics",
     ),

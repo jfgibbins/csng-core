@@ -13,6 +13,7 @@ _CSNG_NCURSES_LOADED=1
 _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
+	declare -F stop_spinner >/dev/null && stop_spinner
 	# Tell the renderer to drain both output streams and perform one final draw.
 	printf '__shutdown__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD" 2>/dev/null || true
 	exec 1>&- 2>&-
@@ -45,14 +46,22 @@ _ncurses_exit() {
 	return "$status"
 }
 
+# Update the ncurses title row when the renderer is active.
+ncurses_set_header() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
+}
+
 # Set the header's left-side application name and right-side description.
 # Passing an empty value clears that side; clearing both hides the header.
 ncurses_header() {
-	local name="${1:-}" description="${2:-}"
-	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
-		printf '%s\0%s\0' "$name" "$description" >&"$_CSNG_NCURSES_CONTROL_FD"
-		return $?
+	local name="${1:-}" description="${2:-}" status
+	if ncurses_set_header "$name" "$description"; then
+		return 0
+	else
+		status=$?
 	fi
+	((status == 2)) || return "$status"
 	[[ -n "$name" ]] && printf '%s\n' "$name"
 	[[ -n "$description" ]] && printf '%s\n' "$description"
 	return 0
@@ -465,5 +474,6 @@ PY
 	exec 1>"$_CSNG_NCURSES_TMPDIR/stdout" 2>"$_CSNG_NCURSES_TMPDIR/stderr"
 
 	_CSNG_NCURSES_ACTIVE=true
+	CS_ANIMATION_OK=1
 	trap '_ncurses_exit "$?"' EXIT
 }

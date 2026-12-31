@@ -102,7 +102,6 @@ _cs_drop_silent_record() {
 }
 
 _cs_reattach_output() {
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 0
 	[[ "${_CS_HANGUP:-}" == "1" ]] || return 0
 
 	local log="${_CS_HANGUP_LOG:-}"
@@ -121,13 +120,8 @@ _msg_block_resume() {
 
 	SPINNER_MSG="${_MSG_BLOCKS[-1]}"
 
-	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
-		printf '\r\033[K%b%b%b\n' "${TAB}⏳${TAB}" "${YW}" "${SPINNER_MSG}${CL}" >&1
-		return 0
-	fi
-
 	if is_verbose_mode || is_alpine; then
-		printf '\r\033[K%b%b%b\n' "${TAB}⏳${TAB}" "${YW}" "${SPINNER_MSG}${CL}" >&2
+		printf '\r\033[K%b%b%b\n' "${TAB}⏳${TAB}" "${YW}" "${SPINNER_MSG}${CL}"
 		return 0
 	fi
 
@@ -192,7 +186,6 @@ is_alpine() {
 is_verbose_mode() {
 	local verbose="${VERBOSE:-${var_verbose:-no}}"
 	[[ "$verbose" != "no" ]] && return 0
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 1
 	[[ ! -t 2 && "${CS_ANIMATION_OK:-0}" != "1" ]]
 }
 
@@ -245,8 +238,7 @@ stop_spinner() {
 	done
 	_MSG_SPINNER_PIDS=()
 	unset SPINNER_PID SPINNER_MSG
-	# ncurses owns terminal mode while the display is active.
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || stty sane 2> /dev/null || true
+	[[ -t 1 ]] && stty sane 2> /dev/null || true
 }
 
 strip_ansi() {
@@ -338,7 +330,7 @@ msg_notice() {
 	log_msg "[NOTICE] $msg"
 }
 
-# Display an input prompt in the main pane when ncurses is active.
+# Display an input prompt on the normal message output stream.
 _msg_input_prompt() {
 	local prompt="$1" formatted_prompt
 	if [[ "${2:-}" == password ]]; then
@@ -346,11 +338,7 @@ _msg_input_prompt() {
 	else
 		formatted_prompt="${QUESTION}${INF}${prompt}${CL}"
 	fi
-	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
-		printf '%b' "$formatted_prompt"
-	else
-		printf '%b' "$formatted_prompt" > /dev/tty
-	fi
+	printf '%b' "$formatted_prompt"
 }
 
 # Read a normal, visible line of input.
@@ -378,7 +366,7 @@ msg_password() {
 	IFS= read -r value < /dev/tty
 	status=$?
 	stty "$tty_settings" < /dev/tty || return $?
-	printf '\n' > /dev/tty
+	printf '\n'
 	((status == 0)) || return "$status"
 	printf -v "$variable" '%s' "$value"
 }
@@ -393,11 +381,7 @@ msg_pause() {
 		return "$status"
 	}
 	stop_spinner
-	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
-		printf '\r\033[K' >&1
-	else
-		printf '\r\033[K' >&2
-	fi
+	printf '\r\033[K'
 }
 
 msg_info() {
@@ -436,7 +420,7 @@ msg_info() {
 		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
-			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}" >&2
+			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}"
 			read -r < /dev/tty
 		fi
 
@@ -448,7 +432,7 @@ msg_info() {
 
 	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 		stop_spinner
-		printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}" >&2
+		printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}"
 		read -r < /dev/tty
 	fi
 }

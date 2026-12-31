@@ -18,6 +18,14 @@ fail() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 assert_log() { grep -Fq -- "$1" "$_CS_RUN_LOG" || fail "missing log entry: $1"; }
 assert_not_logged() { ! grep -Fq -- "$1" "$_CS_RUN_LOG" || fail "unexpected log entry: $1"; }
 
+# Stopping the background spinner should not leave a SIGTERM job status.
+color_spinner
+spinner > /dev/null &
+spinner_pid=$!
+sleep 0.05
+kill -TERM "$spinner_pid" 2> /dev/null || fail "spinner exited before being stopped"
+wait "$spinner_pid" || fail "spinner did not handle SIGTERM cleanly"
+
 printf '\nMessage function tests\n'
 printf '%s\n' '======================'
 
