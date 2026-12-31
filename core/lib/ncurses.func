@@ -11,7 +11,7 @@ _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
 	# Tell the renderer to drain both output streams and perform one final draw.
-	printf '__shutdown__\\0\\0' >&"$_CSNG_NCURSES_CONTROL_FD" 2>/dev/null || true
+	printf '__shutdown__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD" 2>/dev/null || true
 	exec 1>&- 2>&-
 	exec 1>&"$_CSNG_NCURSES_ORIG_STDOUT" 2>&"$_CSNG_NCURSES_ORIG_STDERR"
 	exec {_CSNG_NCURSES_ORIG_STDOUT}>&-
