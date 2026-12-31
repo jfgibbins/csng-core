@@ -183,7 +183,11 @@ def renderer(screen, event_socket):
         if heading:
             put(win, 0, 2, " " + heading + " ", max(0, width - 4))
         inner_width = width - 2
-        for index, line in enumerate(lines[:max(0, height - 2)]):
+        rendered = []
+        for line in lines:
+            line = clean_text(line).replace("\\t", "    ")
+            rendered.extend(textwrap.wrap(line, max(1, inner_width), replace_whitespace=False, drop_whitespace=False) or [""])
+        for index, line in enumerate(rendered[-max(0, height - 2):]):
             put(win, index + 1, 1, line, inner_width)
         win.noutrefresh()
 
