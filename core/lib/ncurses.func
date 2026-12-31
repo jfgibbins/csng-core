@@ -121,8 +121,8 @@ def send_event(path, event):
 
 def stream_events(channel, path):
     pending = ""
-    for chunk in sys.stdin:
-        pending += chunk
+    for raw in iter(lambda: sys.stdin.buffer.read1(4096), b""):
+        pending += raw.decode("utf-8", "replace")
         while True:
             separators = [position for position in (pending.find("\n"), pending.find("\r")) if position >= 0]
             if not separators:
