@@ -32,7 +32,14 @@ _csng_boot="${CSNG_CORE_ROOT:-$(dirname "${BASH_SOURCE[0]}")/../../../core}/buil
 	msg_separator
 )
 
-APP="Ubuntu"
+APP="PKI Stack"
+APP_DESC=$(
+	cat <<- EOF
+		PKI Stack
+		  Certificate Authority Management
+		  ucm01.greywolfe.gw
+	EOF
+)
 
 var_tags="${var_tags:-os}"
 var_cpu="${var_cpu:-1}"
@@ -43,27 +50,10 @@ var_version="${var_version:-26.04}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
 
-APP="PKI Stack"
-APP_DESC=$(
-	cat <<- EOF
-		PKI Stack
-		  Certificate Authority Management
-		  ucm01.greywolfe.gw
-	EOF
-)
-
-# header_info "$APP"
-# variables
-
 header_info "Community  Scripts" "$APP_DESC"
-
-# # Presentation test: exercise spinner start, wait, and completion messages.
-msg_info "Presentation test: preparing Ubuntu environment"
-sleep 2
-msg_ok "Presentation test: Ubuntu environment ready"
-
-# color
-# catch_errors
+variables
+color
+catch_errors
 
 function update_script() {
 	header_info
@@ -81,15 +71,9 @@ function update_script() {
 	exit
 }
 
-# mode=userdefaults start
-# build_container
-# description # intentional command not found for diag window
+mode=userdefaults start
+build_container
+description
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
-
-# Presentation test: fill the main panel to verify its scrolling behavior.
-for ((i = 1; i <= 5; i++)); do
-	printf -v test_line '%02d' "$i"
-	msg_ok "Presentation test: main panel line ${test_line}"
-done
