@@ -323,6 +323,8 @@ _csng_prefetch_cleanup() {
 	unset _CSNG_PREFETCH_ROOT
 }
 
+# TODO: Register this with a shared EXIT cleanup path once trap ownership is
+# consolidated; the cache remains available for lazy module loads.
 
 # ── 6. Load PVE platform ────────────────────────────────────────────────────────
 # Source initializes platform detection and starts PVE probes before remaining engine modules are prefetched.
@@ -387,8 +389,9 @@ fi
 unset _csng_os_key _csng_os_value
 # Emit a partial build report when initialization fails before dev-mode loads.
 _csng_build_report_failure() {
-	local stage="${1:-initialization}" module="${2:-}" name
-	[[ ",${debug_mode,,}," == *,all,* || ",${debug_mode,,}," == *,build,* ]] || return 0
+	local stage="${1:-initialization}" module="${2:-}" name debug_modes="${debug_mode:-}"
+	debug_modes="${debug_modes,,}"
+	[[ ",${debug_modes}," == *,all,* || ",${debug_modes}," == *,build,* ]] || return 0
 	{
 		printf '\nCSNG Build Initialization (incomplete)\n'
 		printf '%s\n' '════════════════════════════════════════════════════'
