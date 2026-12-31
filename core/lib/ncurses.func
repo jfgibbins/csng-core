@@ -252,7 +252,7 @@ def renderer(screen):
             length = 0
             for segment, _ in line:
                 for char in segment:
-                    length += 8 - (length % 8) if char == "\\t" else (2 if ord(char) > 0xFFFF else 1)
+                    length += 8 - (length % 8) if char == "\t" else (2 if ord(char) > 0xFFFF else 1)
             count += max(1, (length + width - 1) // width)
         return count
 
