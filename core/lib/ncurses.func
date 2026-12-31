@@ -76,20 +76,47 @@ def renderer(screen):
     }
     buffers = {"main": [""], "diag": [""]}
     received = {"main": False, "diag": False}
+    escape_state = {"main": "text", "diag": "text"}
+    control_pending = b""
     open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
 
     def receive(name, data):
+        received[name] = True
         decoded = data.decode("utf-8", errors="replace")
         for char in decoded:
-            if char == "\n":
+            state = escape_state[name]
+            if state == "escape":
+                if char == "[":
+                    escape_state[name] = "csi"
+                elif char == "]":
+                    escape_state[name] = "osc"
+                else:
+                    escape_state[name] = "text"
+                continue
+            if state == "csi":
+                if "@" <= char <= "~":
+                    escape_state[name] = "text"
+                continue
+            if state == "osc":
+                if char == "\a":
+                    escape_state[name] = "text"
+                elif char == "\x1b":
+                    escape_state[name] = "osc_escape"
+                continue
+            if state == "osc_escape":
+                escape_state[name] = "text" if char == "\\" else "osc"
+                continue
+            if char == "\x1b":
+                escape_state[name] = "escape"
+            elif char == "\n":
                 buffers[name].append("")
             elif char == "\r":
                 buffers[name][-1] = ""
             elif char == "\b":
                 buffers[name][-1] = buffers[name][-1][:-1]
-            else:
+            elif ord(char) >= 32 or char == "\t":
                 buffers[name][-1] += char
         if len(buffers[name]) > 4000:
             buffers[name] = buffers[name][-4000:]
@@ -145,9 +172,9 @@ def renderer(screen):
             if data:
                 if name == "control":
                     # Process complete NUL-delimited name/description pairs.
-                    read_control.pending = getattr(read_control, "pending", b"") + data
-                    parts = read_control.pending.split(b"\0")
-                    read_control.pending = parts[-1]
+                    control_pending += data
+                    parts = control_pending.split(b"\0")
+                    control_pending = parts[-1]
                     for index in range(0, len(parts) - 1, 2):
                         header_name = parts[index].decode("utf-8", errors="replace")
                         header_description = parts[index + 1].decode("utf-8", errors="replace")
