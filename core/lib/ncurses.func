@@ -74,13 +74,85 @@ def renderer(screen):
         "diag": os.open(os.path.join(base, "stderr"), os.O_RDWR | os.O_NONBLOCK),
         "control": os.open(os.path.join(base, "control"), os.O_RDWR | os.O_NONBLOCK),
     }
-    buffers = {"main": [""], "diag": [""]}
+    # Use a fixed black background and retain ANSI SGR styling per stream.
+    curses.start_color()
+    try:
+        curses.use_default_colors()
+    except curses.error:
+        pass
+    curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)
+    base_attr = curses.color_pair(1)
+    screen.bkgd(" ", base_attr)
+    color_pairs = {}
+    next_pair = 2
+    ansi_colors = {
+        30: curses.COLOR_BLACK, 31: curses.COLOR_RED, 32: curses.COLOR_GREEN,
+        33: curses.COLOR_YELLOW, 34: curses.COLOR_BLUE, 35: curses.COLOR_MAGENTA,
+        36: curses.COLOR_CYAN, 37: curses.COLOR_WHITE,
+        90: curses.COLOR_BLACK, 91: curses.COLOR_RED, 92: curses.COLOR_GREEN,
+        93: curses.COLOR_YELLOW, 94: curses.COLOR_BLUE, 95: curses.COLOR_MAGENTA,
+        96: curses.COLOR_CYAN, 97: curses.COLOR_WHITE,
+    }
+    buffers = {"main": [[]], "diag": [[]]}
+    styles = {"main": {"fg": curses.COLOR_WHITE, "bg": curses.COLOR_BLACK, "bold": False, "underline": False},
+              "diag": {"fg": curses.COLOR_WHITE, "bg": curses.COLOR_BLACK, "bold": False, "underline": False}}
     received = {"main": False, "diag": False}
     escape_state = {"main": "text", "diag": "text"}
+    csi_buffer = {"main": "", "diag": ""}
     control_pending = b""
     open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
+
+    def style_attr(style):
+        nonlocal next_pair
+        key = (style["fg"], style["bg"])
+        if key not in color_pairs and next_pair < curses.COLOR_PAIRS:
+            try:
+                curses.init_pair(next_pair, key[0], key[1])
+                color_pairs[key] = next_pair
+                next_pair += 1
+            except curses.error:
+                color_pairs[key] = 1
+        attr = curses.color_pair(color_pairs.get(key, 1))
+        if style["bold"]:
+            attr |= curses.A_BOLD
+        if style["underline"]:
+            attr |= curses.A_UNDERLINE
+        return attr
+
+    def apply_sgr(name, params):
+        style = styles[name]
+        values = [int(value) if value else 0 for value in params.split(";")] if params else [0]
+        for value in values:
+            if value == 0:
+                style.update(fg=curses.COLOR_WHITE, bg=curses.COLOR_BLACK, bold=False, underline=False)
+            elif value == 1:
+                style["bold"] = True
+            elif value == 4:
+                style["underline"] = True
+            elif value == 22:
+                style["bold"] = False
+            elif value == 24:
+                style["underline"] = False
+            elif value == 39:
+                style["fg"] = curses.COLOR_WHITE
+            elif value == 49:
+                style["bg"] = curses.COLOR_BLACK
+            elif value in ansi_colors:
+                style["fg"] = ansi_colors[value]
+            elif 40 <= value <= 47:
+                style["bg"] = ansi_colors[value - 10]
+            elif 100 <= value <= 107:
+                style["bg"] = ansi_colors[value - 10]
+
+    def append_text(name, char):
+        line = buffers[name][-1]
+        attr = style_attr(styles[name])
+        if line and line[-1][1] == attr:
+            line[-1][0] += char
+        else:
+            line.append([char, attr])
 
     def receive(name, data):
         received[name] = True
@@ -90,6 +162,7 @@ def renderer(screen):
             if state == "escape":
                 if char == "[":
                     escape_state[name] = "csi"
+                    csi_buffer[name] = ""
                 elif char == "]":
                     escape_state[name] = "osc"
                 else:
@@ -97,7 +170,11 @@ def renderer(screen):
                 continue
             if state == "csi":
                 if "@" <= char <= "~":
+                    if char == "m":
+                        apply_sgr(name, csi_buffer[name])
                     escape_state[name] = "text"
+                else:
+                    csi_buffer[name] += char
                 continue
             if state == "osc":
                 if char == "\a":
@@ -111,30 +188,38 @@ def renderer(screen):
             if char == "\x1b":
                 escape_state[name] = "escape"
             elif char == "\n":
-                buffers[name].append("")
+                buffers[name].append([])
             elif char == "\r":
-                buffers[name][-1] = ""
+                buffers[name][-1] = []
             elif char == "\b":
-                buffers[name][-1] = buffers[name][-1][:-1]
+                if buffers[name][-1]:
+                    buffers[name][-1].pop()
             elif ord(char) >= 32 or char == "\t":
-                buffers[name][-1] += char
+                append_text(name, char)
         if len(buffers[name]) > 4000:
             buffers[name] = buffers[name][-4000:]
 
     def draw_text(win, lines, top, left, height, width):
         if height <= 0 or width <= 0:
             return
-        visible = []
+        rendered = []
         for line in lines:
-            wrapped = textwrap.wrap(line, width=max(1, width), replace_whitespace=False,
-                                    drop_whitespace=False, break_long_words=True,
-                                    break_on_hyphens=False) or [""]
-            visible.extend(wrapped)
-        for index, line in enumerate(visible[-height:]):
-            try:
-                win.addnstr(top + index, left, line, width)
-            except curses.error:
-                pass
+            row = []
+            for segment, attr in line:
+                for char in segment:
+                    count = 8 - (len(row) % 8) if char == "\t" else (2 if ord(char) > 0xFFFF else 1)
+                    row.extend([(" ", attr)] * count if char == "\t" else [(char, attr)])
+            rendered.extend([row[i:i + width] for i in range(0, len(row), width)] or [[]])
+        for row_index, row in enumerate(rendered[-height:]):
+            col = 0
+            for char, attr in row:
+                try:
+                    win.addstr(top + row_index, left + col, char, attr)
+                except curses.error:
+                    pass
+                col += 2 if ord(char) > 0xFFFF else 1
+                if col >= width:
+                    break
 
     def draw_border(y, x, height, width, top=True, bottom=True,
                     left=True, right=True, top_left="╔", top_right="╗",
@@ -181,6 +266,7 @@ def renderer(screen):
                 else:
                     receive(name, data)
 
+        screen.bkgd(" ", base_attr)
         screen.erase()
         usable_bottom = rows - 3  # Keep the progress row and shell-prompt row free.
         left_width = max(1, (cols * 3) // 4)
