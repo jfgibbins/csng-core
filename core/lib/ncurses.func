@@ -103,7 +103,7 @@ def renderer(screen):
             (0, 0, header_h, cols, False, True, False),
             (header_h - 1, 0, main_h + 1, left_w, True, False, False),
             (header_h - 1, left_w - 1, main_h + 1, right_w + 1, False, False, False),
-            (bottom_border_row, 0, bottom_h, cols, False, False, True),
+            (bottom_border_row, 0, bottom_h - 2, cols, False, False, True),
         )
 
         for y, x, height, width, open_right, draw_top, draw_bottom in panes:
