@@ -21,8 +21,9 @@ cat >"$tmp/child.sh" <<'EOF'
 set -euo pipefail
 
 case "$1" in
-	boundary) stty rows 41 cols 100 < /dev/tty ;;
-	height-boundary) stty rows 40 cols 101 < /dev/tty ;;
+	boundary) stty rows 40 cols 100 < /dev/tty ;;
+	width-below) stty rows 41 cols 99 < /dev/tty ;;
+	height-below) stty rows 39 cols 101 < /dev/tty ;;
 	default) stty rows 41 cols 101 < /dev/tty ;;
 	override) stty rows 24 cols 80 < /dev/tty ;;
 	interactive | overflow) stty rows 41 cols 101 < /dev/tty ;;
@@ -34,7 +35,7 @@ source "$CORE_DIR/core/core.func"
 ncurses_init
 
 case "$1" in
-	boundary | height-boundary)
+	width-below | height-below)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
 		figlet() { printf 'FIGLET[%s]\n' "${@: -1}"; }
 		APP="Ignored application"
@@ -47,7 +48,7 @@ case "$1" in
 		msg_ok "fallback completion"
 		printf 'fallback stderr\n' >&2
 		;;
-	default | override)
+	boundary | default | override)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		printf 'before header stdout\n'
 		figlet() { printf 'FIGLET[%s]\n' "${@: -1}"; }
@@ -88,7 +89,8 @@ EOF
 run_case() {
 	local mode="$1" capture="$tmp/$1.typescript"
 	shift
-	env "$@" CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+	env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 "$@" \
+		CORE_DIR="$CORE_DIR" TERM=xterm-256color \
 		script -q -e -c "bash '$tmp/child.sh' '$mode'" "$capture" >/dev/null
 	python3 - "$capture" "$mode" <<'PY'
 from pathlib import Path
@@ -97,19 +99,29 @@ import sys
 capture = Path(sys.argv[1]).read_bytes()
 mode = sys.argv[2]
 expected = {
-    "boundary": (
+    "width-below": (
         b"fallback message",
         b"fallback completion",
         b"fallback stderr",
         b"FIGLET[Fallback title]",
         b"Regular terminal",
     ),
-    "height-boundary": (
+    "height-below": (
         b"fallback message",
         b"fallback completion",
         b"fallback stderr",
         b"Fallback title",
         b"Regular terminal",
+    ),
+    "boundary": (
+        b"before header stdout",
+        b"FIGLET[Ncurses test]",
+        b"Header description",
+        b"spinner message",
+        b"completed message",
+        b"formatted custom message",
+        b"stderr diagnostics",
+        "╦".encode(),
     ),
     "default": (
         b"before header stdout",
@@ -140,8 +152,9 @@ print(f"PASS ncurses {mode} case")
 PY
 }
 
+run_case width-below
+run_case height-below
 run_case boundary
-run_case height-boundary
 run_case default
 run_case override CSNG_NCURSES_MIN_WIDTH=79 CSNG_NCURSES_MIN_HEIGHT=23
 
@@ -156,7 +169,8 @@ run_interactive_case() {
 		printf 's3cr3t\r'
 		sleep 0.3
 		printf '\r'
-	} | timeout 15s env CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+	} | timeout 15s env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 \
+		CORE_DIR="$CORE_DIR" TERM=xterm-256color \
 		script -q -e -c "bash '$tmp/child.sh' interactive" "$capture" >/dev/null
 	python3 - "$capture" <<'PY'
 from pathlib import Path
@@ -179,7 +193,8 @@ run_overflow_case() {
 	{
 		sleep 6
 		printf '\033[5~\t\033[5~\r'
-	} | env CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+	} | env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 \
+		CORE_DIR="$CORE_DIR" TERM=xterm-256color \
 		script -q -e -c "bash '$tmp/child.sh' overflow" "$capture" >/dev/null
 	python3 - "$capture" <<'PY'
 from pathlib import Path

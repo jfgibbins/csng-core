@@ -129,7 +129,7 @@ ncurses_init() {
 	_size="$(stty size < /dev/tty 2>/dev/null)" || return 0
 	read -r _rows _cols <<< "$_size"
 	[[ "$_rows" =~ ^[0-9]+$ && "$_cols" =~ ^[0-9]+$ ]] || return 0
-	((10#$_cols > 10#$CSNG_NCURSES_MIN_WIDTH && 10#$_rows > 10#$CSNG_NCURSES_MIN_HEIGHT)) || return 0
+	((10#$_cols >= 10#$CSNG_NCURSES_MIN_WIDTH && 10#$_rows >= 10#$CSNG_NCURSES_MIN_HEIGHT)) || return 0
 	command -v python3 >/dev/null 2>&1 || return 0
 	python3 -c 'import curses' >/dev/null 2>&1 || return 0
 	command -v infocmp >/dev/null 2>&1 || return 0
