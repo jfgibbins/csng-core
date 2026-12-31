@@ -169,7 +169,7 @@ def renderer(screen):
         name_lines = header_name.splitlines() if header_name else []
         header_visible = bool(header_name or header_description)
         header_content_height = max(len(name_lines), len(description_lines))
-        header_height = min(max(3, header_content_height + 2), max(3, usable_bottom // 2)) if header_visible else 0
+        header_height = max(3, header_content_height + 2) if header_visible else 0
 
         diag_visible = received["diag"]
         diag_height = min(max(3, min(rows // 4, len(buffers["diag"]) + 2)), max(3, usable_bottom // 2)) if diag_visible else 0
