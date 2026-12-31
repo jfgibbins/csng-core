@@ -10,13 +10,23 @@ _CSNG_NCURSES_LOADED=1
 _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
-	# Restore the caller's terminal streams before stopping the renderer.
+	# Tell the renderer to drain both output streams and perform one final draw.
+	printf '__shutdown__\\0\\0' >&"$_CSNG_NCURSES_CONTROL_FD" 2>/dev/null || true
+	exec 1>&- 2>&-
 	exec 1>&"$_CSNG_NCURSES_ORIG_STDOUT" 2>&"$_CSNG_NCURSES_ORIG_STDERR"
 	exec {_CSNG_NCURSES_ORIG_STDOUT}>&-
 	exec {_CSNG_NCURSES_ORIG_STDERR}>&-
 	exec {_CSNG_NCURSES_CONTROL_FD}>&-
 
-	kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	local _ncurses_wait=0
+	while [[ ! -e "${_CSNG_NCURSES_TMPDIR}/done" && $_ncurses_wait -lt 200 ]]; do
+		kill -0 "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || break
+		sleep 0.01
+		((_ncurses_wait+=1))
+	done
+	if [[ ! -e "${_CSNG_NCURSES_TMPDIR}/done" ]]; then
+		kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	fi
 	wait "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
 	rm -rf -- "${_CSNG_NCURSES_TMPDIR:-}"
 
@@ -100,6 +110,8 @@ def renderer(screen):
     escape_state = {"main": "text", "diag": "text"}
     csi_buffer = {"main": "", "diag": ""}
     control_pending = b""
+    shutdown_requested = False
+    final_draw_pending = False
     open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
@@ -267,8 +279,11 @@ def renderer(screen):
                     parts = control_pending.split(b"\0")
                     control_pending = parts[-1]
                     for index in range(0, len(parts) - 1, 2):
-                        header_name = parts[index].decode("utf-8", errors="replace")
-                        header_description = parts[index + 1].decode("utf-8", errors="replace")
+                        if parts[index] == b"__shutdown__":
+                            shutdown_requested = True
+                        else:
+                            header_name = parts[index].decode("utf-8", errors="replace")
+                            header_description = parts[index + 1].decode("utf-8", errors="replace")
                 else:
                     receive(name, data)
 
@@ -290,16 +305,18 @@ def renderer(screen):
         header_content_height = max(len(name_lines), len(description_lines))
         header_height = max(3, header_content_height + 2) if header_visible else 0
 
-        diag_visible = received["diag"]
-        diag_height = min(max(3, min(rows // 4, len(buffers["diag"]) + 2)), max(3, usable_bottom // 2)) if diag_visible else 0
+        # Keep the right sidebar and full-width diagnostics pane in the layout
+        # even before either receives content. The final two rows remain free
+        # for the future progress bar and the shell prompt.
+        diag_height = max(3, min(rows // 4, usable_bottom // 2))
         max_header_height = max(3, usable_bottom - diag_height - 1)
         if header_visible:
             header_height = min(header_height, max_header_height)
         header_bottom = header_height - 1 if header_visible else 0
-        diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
+        diag_top = usable_bottom - diag_height + 1
 
         main_top = header_bottom if header_visible else 0
-        main_bottom = diag_top if diag_visible else usable_bottom
+        main_bottom = diag_top
         main_height = main_bottom - main_top + 1
 
         if header_visible:
@@ -332,7 +349,7 @@ def renderer(screen):
                 except curses.error:
                     pass
 
-        if diag_visible and diag_height >= 2:
+        if diag_height >= 2:
             draw_border(diag_top, 0, diag_height, cols, top=False, bottom=False)
             try:
                 screen.addstr(diag_top, 0, "╠" + "═" * (left_width - 2) +
@@ -351,6 +368,24 @@ def renderer(screen):
 
         screen.noutrefresh()
         curses.doupdate()
+        if shutdown_requested and not final_draw_pending:
+            # The control marker is written only after the caller has stopped
+            # writing stdout/stderr. Drain every byte already queued, then draw
+            # the complete final frame on the next iteration.
+            for name in ("main", "diag"):
+                while True:
+                    try:
+                        pending = os.read(streams[name], 65536)
+                    except BlockingIOError:
+                        break
+                    if not pending:
+                        break
+                    receive(name, pending)
+            final_draw_pending = True
+            continue
+        if final_draw_pending:
+            open(os.path.join(base, "done"), "w").close()
+            break
         curses.napms(100)
 
 def main():
