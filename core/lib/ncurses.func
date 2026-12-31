@@ -40,7 +40,13 @@ def draw(screen):
     # Leave the terminal's last row available for the returning shell prompt.
     if rows >= 2 and cols >= 2:
         window = curses.newwin(rows - 1, cols, 0, 0)
-        window.box("║", "═")
+        bottom = rows - 2
+        window.addstr(0, 0, "╔" + "═" * (cols - 2) + "╗")
+        for row in range(1, bottom):
+            window.addstr(row, 0, "║")
+            window.addstr(row, cols - 1, "║")
+        window.addstr(bottom, 0, "╚" + "═" * (cols - 2))
+        window.insstr(bottom, cols - 1, "╝")
         window.noutrefresh()
         curses.setsyx(rows - 1, 0)
         curses.doupdate()
