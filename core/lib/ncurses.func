@@ -36,11 +36,10 @@ ncurses_init() {
 	cat > "$_CSNG_NCURSES_SCRIPT" <<'PY'
 import curses
 import locale
-import os
-import re
-import sys
+import signal
 
 def renderer(screen):
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(0)))
     curses.curs_set(0)
     screen.keypad(False)
 
