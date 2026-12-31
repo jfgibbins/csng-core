@@ -76,9 +76,9 @@ def renderer(screen):
         line[seam] = junction
         line[-1] = "╣"
         try:
-            linewin = curses.newwin(2, cols, row, 0)
+            linewin = curses.newwin(1, cols, row, 0)
             linewin.addstr(0, 0, "".join(line))
-            linewin.noutrefresh(0, 0, row, 0, row, cols - 1)
+            linewin.noutrefresh()
         except curses.error:
             pass
 
