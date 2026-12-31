@@ -586,8 +586,14 @@ msg_separator() {
 	local message="${1:-}"
 	local width line pad
 
-	width=$(tput cols 2> /dev/null)
-	((width > 0)) || width=80
+	width=""
+	if declare -F ncurses_main_content_width > /dev/null; then
+		width="$(ncurses_main_content_width)" || width=""
+	fi
+	if [[ ! "$width" =~ ^[1-9][0-9]*$ ]]; then
+		width="$(tput cols 2> /dev/null)" || width=""
+	fi
+	[[ "$width" =~ ^[1-9][0-9]*$ ]] || width=80
 
 	if [[ -n "$message" ]]; then
 		pad=$((width - ${#message} - 5))

@@ -119,6 +119,15 @@ ncurses_set_header() {
 	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
 }
 
+ncurses_main_content_width() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	local size="" rows="" cols=""
+	size="$(stty size < /dev/tty 2>/dev/null)" || return 1
+	read -r rows cols <<< "$size"
+	[[ "$cols" =~ ^[0-9]+$ ]] || return 1
+	printf '%d\n' "$(( (10#$cols * 3) / 4 - 3 ))"
+}
+
 ncurses_init() {
 	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
 	local _size="" _rows="" _cols=""
@@ -575,14 +584,20 @@ def renderer(screen):
         left_width = max(1, (cols * 3) // 4)
         right_width = cols - left_width
 
-        description_lines = [
-            [(line, header_description_attr)]
-            for line in textwrap.wrap(
-                header_description, width=max(1, right_width - 3),
-                replace_whitespace=False, drop_whitespace=True,
-                break_long_words=True, break_on_hyphens=False
-            )
-        ] if header_description else []
+        description_lines = []
+        if header_description:
+            description_width = max(1, right_width - 3)
+            for paragraph in header_description.splitlines():
+                wrapped = textwrap.wrap(
+                    paragraph, width=description_width,
+                    replace_whitespace=False, drop_whitespace=True,
+                    break_long_words=True, break_on_hyphens=False
+                )
+                description_lines.extend(
+                    [(line, header_description_attr)] for line in wrapped
+                )
+                if not wrapped:
+                    description_lines.append([])
         name_lines = [[(line, header_name_attr)] for line in header_name.splitlines()] if header_name else []
         header_visible = bool(header_name)
         header_content_height = len(name_lines)

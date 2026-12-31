@@ -54,13 +54,21 @@ case "$1" in
 		figlet() { printf 'FIGLET[%s]\n' "${@: -1}"; }
 		APP="Ignored application"
 		APP_DESC="Ignored description"
-		header_info "Ncurses test" "Header description with enough extra text to wrap across the right-side column while remaining left justified"
+		if [[ "$1" == boundary ]]; then
+			header_info "Ncurses test" $'Certificate Authority Management\nFirst line\nSecond line\nThird line'
+		else
+			header_info "Ncurses test" "Header description with enough extra text to wrap across the right-side column while remaining left justified"
+		fi
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "spinner message"
 		sleep 0.3
 		msg_ok "completed message"
 		msg_custom "$CREATING" "$GN" "formatted custom message"
+		read -r terminal_rows terminal_cols < <(stty size < /dev/tty)
+		expected_width=$((terminal_cols * 3 / 4 - 3))
+		[[ "$(ncurses_main_content_width)" == "$expected_width" ]]
+		msg_separator "Main pane separator sample"
 		printf 'stderr diagnostics\n' >&2
 		;;
 	interactive)
@@ -116,10 +124,15 @@ expected = {
     "boundary": (
         b"before header stdout",
         b"FIGLET[Ncurses test]",
-        b"Header description",
+        b"Certificate Authority",
+        b"Management",
+        b"First line",
+        b"Second line",
+        b"Third line",
         b"spinner message",
         b"completed message",
         b"formatted custom message",
+        b"Main pane separator sample",
         b"stderr diagnostics",
         "╦".encode(),
     ),
@@ -131,6 +144,7 @@ expected = {
         b"spinner message",
         b"completed message",
         b"formatted custom message",
+        b"Main pane separator sample",
         b"stderr diagnostics",
         "╦".encode(),
     ),
