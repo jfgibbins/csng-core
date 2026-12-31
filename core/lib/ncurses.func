@@ -46,8 +46,8 @@ _ncurses_shutdown() {
 	_ncurses_send shutdown
 	wait "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
 
-	exec { _CSNG_NCURSES_STDOUT_FD }>&-
-	exec { _CSNG_NCURSES_STDERR_FD }>&-
+	exec {_CSNG_NCURSES_STDOUT_FD}>&-
+	exec {_CSNG_NCURSES_STDERR_FD}>&-
 	rm -rf -- "$_CSNG_NCURSES_TMPDIR"
 	unset _CSNG_NCURSES_ACTIVE _CSNG_NCURSES_RENDER_PID
 }
@@ -288,8 +288,8 @@ PY
 		return 0
 	fi
 
-	exec { _CSNG_NCURSES_STDOUT_FD }>&1
-	exec { _CSNG_NCURSES_STDERR_FD }>&2
+	exec {_CSNG_NCURSES_STDOUT_FD}>&1
+	exec {_CSNG_NCURSES_STDERR_FD}>&2
 	exec > >(_ncurses_stream stdout)
 	_CSNG_NCURSES_STDOUT_PID=$!
 	exec 2> >(_ncurses_stream stderr)
