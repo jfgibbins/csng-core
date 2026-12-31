@@ -221,11 +221,7 @@ def renderer(screen):
         if height <= 0 or width <= 0:
             return
         rendered = []
-        # A newline leaves the terminal cursor at the start of the next line.
-        # That unfinished cursor line is not an additional visible blank line.
-        # Keep intentional blank lines, but omit the final empty buffer row.
-        visible_lines = lines[:-1] if lines and not lines[-1] else lines
-        for line in visible_lines:
+        for line in lines:
             row = []
             for segment, attr in line:
                 for char in segment:
@@ -242,19 +238,6 @@ def renderer(screen):
                 col += 2 if ord(char) > 0xFFFF else 1
                 if col >= width:
                     break
-
-    def text_row_count(lines, width):
-        if width <= 0:
-            return 0
-        count = 0
-        visible_lines = lines[:-1] if lines and not lines[-1] else lines
-        for line in visible_lines:
-            length = 0
-            for segment, _ in line:
-                for char in segment:
-                    length += 8 - (length % 8) if char == "\t" else (2 if ord(char) > 0xFFFF else 1)
-            count += max(1, (length + width - 1) // width)
-        return count
 
     def draw_border(y, x, height, width, top=True, bottom=True,
                     left=True, right=True, top_left="╔", top_right="╗",
@@ -325,9 +308,7 @@ def renderer(screen):
         # The right-hand sidebar is permanent. The diagnostics pane is
         # allocated only after stderr actually supplies data.
         diag_visible = received["diag"]
-        diag_content_rows = text_row_count(buffers["diag"], cols - 2) if diag_visible else 0
-        max_diag_height = max(3, min(rows // 4, usable_bottom // 2))
-        diag_height = min(max_diag_height, max(3, diag_content_rows + 2)) if diag_visible else 0
+        diag_height = max(3, min(rows // 4, usable_bottom // 2)) if diag_visible else 0
         max_header_height = max(3, usable_bottom - diag_height - 1)
         if header_visible:
             header_height = min(header_height, max_header_height)
@@ -335,8 +316,9 @@ def renderer(screen):
         diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
 
         main_top = header_bottom if header_visible else 0
-        main_bottom = diag_top - 1
-        main_height = main_bottom - main_top + 1
+        # The diagnostics separator is the main pane's final row. Include it
+        # in the main pane height so its side borders reach the shared junction.
+        main_height = (diag_top - main_top + 1) if diag_visible else (usable_bottom - main_top + 1)
 
         if header_visible:
             draw_border(0, 0, header_height, cols, bottom=False)
