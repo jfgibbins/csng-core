@@ -43,16 +43,28 @@ def renderer(screen):
     curses.curs_set(0)
     screen.keypad(False)
 
-    def border(win):
+    def border(win, shared_left=False, open_right=False):
         height, width = win.getmaxyx()
         if height < 2 or width < 2:
             return
         try:
-            win.addstr(0, 0, "╔" + "═" * (width - 2) + "╗")
+            if shared_left:
+                top = "╦" + "═" * (width - 2) + "╗"
+                bottom = "╩" + "═" * (width - 2) + "╝"
+            elif open_right:
+                top = "╔" + "═" * (width - 2)
+                bottom = "╚" + "═" * (width - 2)
+            else:
+                top = "╔" + "═" * (width - 2) + "╗"
+                bottom = "╚" + "═" * (width - 2) + "╝"
+
+            win.addstr(0, 0, top)
             for row in range(1, height - 1):
-                win.addstr(row, 0, "║")
-                win.addstr(row, width - 1, "║")
-            win.addstr(height - 1, 0, "╚" + "═" * (width - 2) + "╝")
+                if not open_right:
+                    win.addstr(row, width - 1, "║")
+                if not shared_left:
+                    win.addstr(row, 0, "║")
+            win.addstr(height - 1, 0, bottom)
         except curses.error:
             pass
         win.noutrefresh()
@@ -76,15 +88,19 @@ def renderer(screen):
         right_w = cols - left_w
 
         panes = (
-            (0, 0, header_h, cols),
-            (header_h, 0, main_h, left_w),
-            (header_h, left_w, main_h, right_w),
-            (header_h + main_h, 0, diagnostic_h, cols),
+            (0, 0, header_h, cols, False, False),
+            (header_h, 0, main_h, left_w, False, True),
+            (header_h, left_w - 1, main_h, right_w + 1, True, False),
+            (header_h + main_h, 0, diagnostic_h, cols, False, False),
         )
 
-        for y, x, height, width in panes:
+        for y, x, height, width, shared_left, open_right in panes:
             if height >= 2 and width >= 2:
-                border(curses.newwin(height, width, y, x))
+                border(
+                    curses.newwin(height, width, y, x),
+                    shared_left=shared_left,
+                    open_right=open_right,
+                )
 
         curses.doupdate()
         curses.napms(200)
