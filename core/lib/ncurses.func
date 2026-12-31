@@ -187,7 +187,8 @@ def renderer(screen, event_socket):
         for line in lines:
             line = clean_text(line).replace("\\t", "    ")
             rendered.extend(textwrap.wrap(line, max(1, inner_width), replace_whitespace=False, drop_whitespace=False) or [""])
-        for index, line in enumerate(rendered[-max(0, height - 2):]):
+        visible = rendered[-(height - 2):] if height > 2 else []
+        for index, line in enumerate(visible):
             put(win, index + 1, 1, line, inner_width)
         win.noutrefresh()
 
