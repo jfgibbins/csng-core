@@ -4,15 +4,24 @@
 # NCURSES.FUNC — TERMINAL WINDOW PANES
 # ==============================================================================
 
-[[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
+[[ -n "\${_CSNG_NCURSES_LOADED:-}" ]] && return 0
 _CSNG_NCURSES_LOADED=1
 
 _ncurses_shutdown() {
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
-	kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
-	wait "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
-	rm -rf -- "${_CSNG_NCURSES_TMPDIR:-}"
+	[[ "\${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
+
+	# Restore the caller's terminal streams before stopping the renderer.
+	exec 1>&"\$_CSNG_NCURSES_ORIG_STDOUT" 2>&"\$_CSNG_NCURSES_ORIG_STDERR"
+	exec {_CSNG_NCURSES_ORIG_STDOUT}>&-
+	exec {_CSNG_NCURSES_ORIG_STDERR}>&-
+
+	kill "\${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	wait "\${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	rm -rf -- "\${_CSNG_NCURSES_TMPDIR:-}"
+
 	unset _CSNG_NCURSES_ACTIVE _CSNG_NCURSES_RENDER_PID
+	unset _CSNG_NCURSES_CONTROL_FD _CSNG_NCURSES_ORIG_STDOUT
+	unset _CSNG_NCURSES_ORIG_STDERR
 }
 
 _ncurses_exit() {
@@ -22,104 +31,205 @@ _ncurses_exit() {
 	return "$status"
 }
 
+# Set the header's left-side application name and right-side description.
+# Passing an empty value clears that side; clearing both hides the header.
+ncurses_header() {
+	[[ "\${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 1
+	printf '%s\\0%s\\0' "\${1:-}" "\${2:-}" >&"\$_CSNG_NCURSES_CONTROL_FD"
+}
+
 ncurses_init() {
 	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
 	command -v python3 >/dev/null 2>&1 || return 0
 	python3 -c 'import curses' >/dev/null 2>&1 || return 0
 	command -v infocmp >/dev/null 2>&1 || return 0
 	command -v tic >/dev/null 2>&1 || return 0
-	[[ -n "${TERM:-}" ]] || return 0
+	[[ -n "\${TERM:-}" ]] || return 0
 
-	_CSNG_NCURSES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
+	_CSNG_NCURSES_TMPDIR="$(mktemp -d "\${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
 	_CSNG_NCURSES_SCRIPT="$_CSNG_NCURSES_TMPDIR/panes.py"
+	mkfifo "$_CSNG_NCURSES_TMPDIR/stdout" "$_CSNG_NCURSES_TMPDIR/stderr" "$_CSNG_NCURSES_TMPDIR/control" || {
+		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
+		unset _CSNG_NCURSES_TMPDIR _CSNG_NCURSES_SCRIPT
+		return 0
+	}
 
 	cat > "$_CSNG_NCURSES_SCRIPT" <<'PY'
 import curses
 import locale
+import os
+import select
 import signal
+import textwrap
 
 def renderer(screen):
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(0)))
     curses.curs_set(0)
     screen.keypad(False)
 
-    def border(win, open_right=False, draw_top=True, draw_bottom=True):
-        height, width = win.getmaxyx()
+    base = os.environ["CSNG_NCURSES_TMPDIR"]
+    streams = {
+        "main": os.open(os.path.join(base, "stdout"), os.O_RDWR | os.O_NONBLOCK),
+        "diag": os.open(os.path.join(base, "stderr"), os.O_RDWR | os.O_NONBLOCK),
+        "control": os.open(os.path.join(base, "control"), os.O_RDWR | os.O_NONBLOCK),
+    }
+    buffers = {"main": [""], "diag": [""]}
+    header_name = ""
+    header_description = ""
+
+    def receive(name, data):
+        decoded = data.decode("utf-8", errors="replace")
+        for char in decoded:
+            if char == "\n":
+                buffers[name].append("")
+            elif char == "\r":
+                buffers[name][-1] = ""
+            elif char == "\b":
+                buffers[name][-1] = buffers[name][-1][:-1]
+            else:
+                buffers[name][-1] += char
+        if len(buffers[name]) > 4000:
+            buffers[name] = buffers[name][-4000:]
+
+    def draw_text(win, lines, top, left, height, width):
+        if height <= 0 or width <= 0:
+            return
+        visible = []
+        for line in lines:
+            wrapped = textwrap.wrap(line, width=max(1, width), replace_whitespace=False,
+                                    drop_whitespace=False, break_long_words=True,
+                                    break_on_hyphens=False) or [""]
+            visible.extend(wrapped)
+        for index, line in enumerate(visible[-height:]):
+            try:
+                win.addnstr(top + index, left, line, width)
+            except curses.error:
+                pass
+
+    def draw_border(y, x, height, width, top=True, bottom=True,
+                    left=True, right=True, top_left="╔", top_right="╗",
+                    bottom_left="╚", bottom_right="╝"):
         if height < 2 or width < 2:
             return
         try:
-            if draw_top:
-                if open_right:
-                    top = "╔" + "═" * (width - 1)
-                else:
-                    top = "╔" + "═" * (width - 2) + "╗"
-                win.addstr(0, 0, top)
-
+            if top:
+                screen.addstr(y, x, top_left + "═" * (width - 2) + top_right)
+            if bottom:
+                screen.addstr(y + height - 1, x,
+                              bottom_left + "═" * (width - 2) + bottom_right)
             for row in range(1, height - 1):
-                win.addstr(row, 0, "║")
-                if not open_right:
-                    win.addstr(row, width - 1, "║")
-
-            if draw_bottom:
-                if open_right:
-                    bottom = "╚" + "═" * (width - 1)
-                else:
-                    bottom = "╚" + "═" * (width - 2) + "╝"
-                win.addstr(height - 1, 0, bottom)
+                if left:
+                    screen.addstr(y + row, x, "║")
+                if right:
+                    screen.addstr(y + row, x + width - 1, "║")
         except curses.error:
             pass
-        win.noutrefresh()
 
-    def shared_border(row, seam, junction):
-        line = ["═"] * cols
-        line[0] = "╠"
-        line[seam] = junction
-        line[-1] = "╣"
-        linewin = curses.newwin(1, cols, row, 0)
+    def read_control():
+        nonlocal header_name, header_description
+        pending = getattr(read_control, "pending", b"")
         try:
-            linewin.addstr(0, 0, "".join(line))
-        except curses.error:
+            pending += os.read(streams["control"], 65536)
+        except BlockingIOError:
             pass
-        linewin.noutrefresh()
+        parts = pending.split(b"\0")
+        read_control.pending = parts[-1]
+        parts = parts[:-1]
+        for index in range(0, len(parts) - 1, 2):
+            header_name = parts[index].decode("utf-8", errors="replace")
+            header_description = parts[index + 1].decode("utf-8", errors="replace")
 
     while True:
         rows, cols = screen.getmaxyx()
-        screen.erase()
-
-        if rows < 10 or cols < 30:
-            screen.noutrefresh()
-            curses.doupdate()
+        if rows < 8 or cols < 30:
             curses.napms(200)
             continue
 
-        header_h = max(4, rows // 4)
-        bottom_h = max(3, rows // 4)
-        bottom_border_row = rows - bottom_h
-        main_h = bottom_border_row - header_h + 1
-        left_w = (cols * 3) // 4
-        right_w = cols - left_w
+        ready, _, _ = select.select(list(streams.values()), [], [], 0.05)
+        for fd in ready:
+            name = next(key for key, value in streams.items() if value == fd)
+            try:
+                data = os.read(fd, 65536)
+            except BlockingIOError:
+                continue
+            if data:
+                if name == "control":
+                    # Process complete NUL-delimited name/description pairs.
+                    read_control.pending = getattr(read_control, "pending", b"") + data
+                    parts = read_control.pending.split(b"\0")
+                    read_control.pending = parts[-1]
+                    for index in range(0, len(parts) - 1, 2):
+                        header_name = parts[index].decode("utf-8", errors="replace")
+                        header_description = parts[index + 1].decode("utf-8", errors="replace")
+                else:
+                    receive(name, data)
 
-        panes = (
-            (0, 0, header_h, cols, False, True, False),
-            (header_h - 1, 0, main_h + 1, left_w, True, False, False),
-            (header_h - 1, left_w - 1, main_h + 1, right_w + 1, False, False, False),
-            (bottom_border_row, 0, bottom_h - 2, cols, False, False, True),
-        )
+        screen.erase()
+        usable_bottom = rows - 3  # Keep the progress row and shell-prompt row free.
+        left_width = max(1, (cols * 3) // 4)
+        right_width = cols - left_width
 
-        for y, x, height, width, open_right, draw_top, draw_bottom in panes:
-            if height >= 2 and width >= 2:
-                border(
-                    curses.newwin(height, width, y, x),
-                    open_right=open_right,
-                    draw_top=draw_top,
-                    draw_bottom=draw_bottom,
-                )
+        description_lines = textwrap.wrap(
+            header_description, width=max(1, cols - 4),
+            replace_whitespace=False, drop_whitespace=True,
+            break_long_words=True, break_on_hyphens=False
+        ) if header_description else []
+        header_visible = bool(header_name or header_description)
+        header_height = min(max(3, len(description_lines) + 2), max(3, usable_bottom // 2)) if header_visible else 0
 
-        shared_border(header_h - 1, left_w - 1, "╦")
-        shared_border(bottom_border_row, left_w - 1, "╩")
+        diag_visible = bool(any(buffers["diag"]))
+        diag_height = min(max(3, min(rows // 4, len(buffers["diag"]) + 2)), max(3, usable_bottom // 2)) if diag_visible else 0
+        header_bottom = header_height - 1 if header_visible else 0
+        diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
+
+        main_top = header_bottom if header_visible else 0
+        main_bottom = diag_top if diag_visible else usable_bottom
+        main_height = main_bottom - main_top + 1
+
+        if header_visible:
+            draw_border(0, 0, header_height, cols, bottom=False)
+            if header_name:
+                try:
+                    screen.addnstr(1, 2, header_name, max(0, cols - 4))
+                except curses.error:
+                    pass
+            if description_lines:
+                draw_text(screen, description_lines, 1, max(2, cols // 2), header_height - 2,
+                          max(1, cols - max(2, cols // 2) - 2))
+            try:
+                screen.addstr(header_bottom, 0, "╠" + "═" * (left_width - 1) +
+                              "╦" + "═" * (cols - left_width - 2) + "╣")
+            except curses.error:
+                pass
+
+        if main_height >= 2:
+            draw_border(main_top, 0, main_height, left_width,
+                        top=not header_visible, bottom=False,
+                        top_left="╔", top_right="╗")
+            draw_border(main_top, left_width - 1, main_height, right_width + 1,
+                        top=not header_visible, bottom=False,
+                        left=False, right=True, top_left="╔", top_right="╗")
+            draw_text(screen, buffers["main"], main_top + 1, 1,
+                      max(0, main_height - 2), max(1, left_width - 2))
+            if not header_visible:
+                try:
+                    screen.addstr(main_top, 0, "╔" + "═" * (left_width - 2) + "╦" +
+                                  "═" * (cols - left_width - 1) + "╗")
+                except curses.error:
+                    pass
+
+        if diag_visible and diag_height >= 2:
+            draw_border(diag_top, 0, diag_height, cols, top=False)
+            try:
+                screen.addstr(diag_top, 0, "╠" + "═" * (left_width - 1) +
+                              "╩" + "═" * (cols - left_width - 2) + "╣")
+            except curses.error:
+                pass
+            draw_text(screen, buffers["diag"], diag_top + 1, 1,
+                      max(0, diag_height - 2), max(1, cols - 2))
 
         curses.doupdate()
-        curses.napms(200)
+        curses.napms(100)
 
 def main():
     locale.setlocale(locale.LC_ALL, "")
@@ -137,9 +247,26 @@ PY
 		return 0
 	fi
 
-	TERMINFO="$_CSNG_NCURSES_TMPDIR" python3 "$_CSNG_NCURSES_SCRIPT" </dev/tty >/dev/tty 2>/dev/null &
+	CSNG_NCURSES_TMPDIR="$_CSNG_NCURSES_TMPDIR" TERMINFO="$_CSNG_NCURSES_TMPDIR" \
+		python3 "$_CSNG_NCURSES_SCRIPT" </dev/tty >/dev/tty 2>/dev/null &
 	_CSNG_NCURSES_RENDER_PID=$!
-	_CSNG_NCURSES_ACTIVE=true
 
+	# Wait until the renderer has opened its FIFO readers before redirecting.
+	local _ncurses_wait=0
+	while [[ ! -e "$_CSNG_NCURSES_TMPDIR/stdout" || $_ncurses_wait -ge 50 ]]; do
+		((_ncurses_wait+=1))
+		sleep 0.01
+	done
+
+	exec {_CSNG_NCURSES_ORIG_STDOUT}>&1
+	exec {_CSNG_NCURSES_ORIG_STDERR}>&2
+	exec {_CSNG_NCURSES_CONTROL_FD}>"$_CSNG_NCURSES_TMPDIR/control" || {
+		kill "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
+		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
+		return 0
+	}
+	exec 1>"$_CSNG_NCURSES_TMPDIR/stdout" 2>"$_CSNG_NCURSES_TMPDIR/stderr"
+
+	_CSNG_NCURSES_ACTIVE=true
 	trap '_ncurses_exit "$?"' EXIT
 }
