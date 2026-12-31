@@ -36,8 +36,8 @@ header_info() {
 	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
 		ncurses_header "$figlet_text" "${APP_DESC:-}"
 	else
-		printf '%s\\n' "$figlet_text"
-		[[ -z "${APP_DESC:-}" ]] || printf '%s\\n' "$APP_DESC"
+		printf '%s\n' "$figlet_text"
+		[[ -z "${APP_DESC:-}" ]] || printf '%s\n' "$APP_DESC"
 	fi
 }
 
