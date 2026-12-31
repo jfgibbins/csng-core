@@ -46,7 +46,12 @@ def draw(screen):
             for y in range(1, height - 1):
                 window.addstr(y, 0, "║")
                 window.addstr(y, width - 1, "║")
-            window.addstr(height - 1, 0, "╚" + "═" * (width - 2) + "╝")
+            try:
+                window.addstr(height - 1, 0, "╚" + "═" * (width - 2) + "╝")
+            except curses.error:
+                # ncurses may return ERR after successfully writing the
+                # bottom-right cell because the cursor cannot advance.
+                pass
         window.noutrefresh()
         curses.setsyx(rows - 1, 0)
         curses.doupdate()
