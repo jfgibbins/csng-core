@@ -92,11 +92,10 @@ def renderer(screen):
             curses.napms(200)
             continue
 
-        usable_rows = rows - 1
-        header_h = max(4, usable_rows // 4)
-        lower_h = usable_rows - header_h
-        diagnostic_h = max(3, lower_h // 4)
-        main_h = lower_h - diagnostic_h
+        header_h = max(4, rows // 4)
+        bottom_h = max(3, rows // 4)
+        bottom_border_row = rows - bottom_h
+        main_h = bottom_border_row - header_h + 1
         left_w = (cols * 3) // 4
         right_w = cols - left_w
 
@@ -104,7 +103,7 @@ def renderer(screen):
             (0, 0, header_h, cols, False, True, False),
             (header_h - 1, 0, main_h + 1, left_w, True, False, False),
             (header_h - 1, left_w - 1, main_h + 1, right_w + 1, False, False, False),
-            (header_h + main_h - 1, 0, diagnostic_h + 1, cols, False, False, True),
+            (bottom_border_row, 0, bottom_h, cols, False, False, True),
         )
 
         for y, x, height, width, open_right, draw_top, draw_bottom in panes:
@@ -117,7 +116,7 @@ def renderer(screen):
                 )
 
         shared_border(header_h - 1, left_w - 1, "╦")
-        shared_border(header_h + main_h - 1, left_w - 1, "╩")
+        shared_border(bottom_border_row, left_w - 1, "╩")
 
         curses.doupdate()
         curses.napms(200)
