@@ -40,18 +40,7 @@ def draw(screen):
     # Leave the terminal's last row available for the returning shell prompt.
     if rows >= 2 and cols >= 2:
         window = curses.newwin(rows - 1, cols, 0, 0)
-        height, width = window.getmaxyx()
-        if height >= 2 and width >= 2:
-            window.addstr(0, 0, "╔" + "═" * (width - 2) + "╗")
-            for y in range(1, height - 1):
-                window.addstr(y, 0, "║")
-                window.addstr(y, width - 1, "║")
-            try:
-                window.addstr(height - 1, 0, "╚" + "═" * (width - 2) + "╝")
-            except curses.error:
-                # ncurses may return ERR after successfully writing the
-                # bottom-right cell because the cursor cannot advance.
-                pass
+        window.box("║", "═")
         window.noutrefresh()
         curses.setsyx(rows - 1, 0)
         curses.doupdate()
