@@ -26,7 +26,9 @@ ncurses_kv() {
 }
 
 ncurses_progress() {
-	_ncurses_send progress "$*"
+	(($# >= 2)) || return 2
+	[[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]] || return 2
+	_ncurses_send progress "$1" "$2" "${3:-}"
 }
 
 _ncurses_stream() {
@@ -112,15 +114,17 @@ def clean_text(value):
 def renderer(screen, event_socket):
     locale.setlocale(locale.LC_ALL, "")
     curses.curs_set(0)
-    screen.keypad(True)
-    screen.timeout(80)
+    # Leave keyboard input available to the calling shell and its prompts.
+    curses.echo()
+    curses.nocbreak()
+    screen.keypad(False)
 
     output = deque(maxlen=1000)
     diagnostics = deque(maxlen=300)
     properties = {}
     figlet = ""
     description = ""
-    progress = ""
+    progress = (0, 0, "")
     running = True
 
     def put(win, y, x, value, width):
@@ -191,7 +195,13 @@ def renderer(screen, event_socket):
 
         screen.move(progress_y, 0)
         screen.clrtoeol()
-        put(screen, progress_y, 0, progress, max(0, cols - 1))
+        current, total, label = progress
+        ratio = min(1.0, max(0.0, current / total)) if total > 0 else 0.0
+        bar_width = max(1, cols - len(label) - 19)
+        filled = int(bar_width * ratio)
+        bar = "█" * filled + "░" * (bar_width - filled)
+        progress_text = f"{label} [{bar}] {current}/{total} ({ratio:.0%})"
+        put(screen, progress_y, 0, progress_text, max(0, cols - 1))
         screen.noutrefresh()
         curses.doupdate()
 
@@ -211,7 +221,7 @@ def renderer(screen, event_socket):
                 elif kind == "kv":
                     properties[event.get("key", "")] = event.get("value", "")
                 elif kind == "progress":
-                    progress = event.get("text", "")
+                    progress = (int(event.get("current", 0)), int(event.get("total", 0)), event.get("label", ""))
                 elif kind == "shutdown":
                     running = False
                     break
@@ -220,11 +230,7 @@ def renderer(screen, event_socket):
         except (OSError, ValueError, json.JSONDecodeError):
             pass
 
-        key = screen.getch()
-        if key in (ord("q"), 27):
-            # The application controls its own lifetime; these keys are not
-            # interpreted as an exit request.
-            pass
+        select.select([event_socket], [], [], 0.08)
         layout()
 
     layout()
@@ -239,7 +245,7 @@ def main():
         elif command == "kv":
             event = {"type": "kv", "key": sys.argv[4], "value": sys.argv[5]}
         elif command == "progress":
-            event = {"type": "progress", "text": " ".join(sys.argv[4:])}
+            event = {"type": "progress", "current": int(sys.argv[4]), "total": int(sys.argv[5]), "label": " ".join(sys.argv[6:])}
         else:
             event = {"type": command}
         send_event(path, event)
