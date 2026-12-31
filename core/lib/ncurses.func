@@ -20,6 +20,27 @@ ncurses_header() {
 	_ncurses_send header "$1" "$2"
 }
 
+# Build the application header from values supplied by the calling script.
+header_info() {
+	local app="${1:-${APP:-}}" figlet_text
+	[[ -n "$app" ]] || return 2
+
+	if declare -F get_header >/dev/null 2>&1; then
+		figlet_text="$(get_header "$app")" || return $?
+	elif command -v figlet >/dev/null 2>&1; then
+		figlet_text="$(figlet -w 100 "$app")" || return $?
+	else
+		figlet_text="$app"
+	fi
+
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
+		ncurses_header "$figlet_text" "${APP_DESC:-}"
+	else
+		printf '%s\\n' "$figlet_text"
+		[[ -z "${APP_DESC:-}" ]] || printf '%s\\n' "$APP_DESC"
+	fi
+}
+
 ncurses_kv() {
 	(($# == 2)) || return 2
 	_ncurses_send kv "$1" "$2"
@@ -195,7 +216,8 @@ def renderer(screen, event_socket):
             curses.doupdate()
             return
 
-        header_h = 5
+        header_lines = max(len(figlet.splitlines()), len(description.splitlines()))
+        header_h = min(max(5, header_lines + 2), max(5, usable_rows - 7))
         draw_header(cols, header_h)
 
         progress_y = usable_rows - 1
