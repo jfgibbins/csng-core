@@ -207,7 +207,10 @@ def renderer(screen, event_socket):
         put(win, 0, divider + 2, " DESCRIPTION ", max(0, width - divider - 4))
         for index, line in enumerate(figlet.splitlines()[:max(0, height - 2)]):
             put(win, index + 1, 1, line, max(0, divider - 2))
-        for index, line in enumerate(description.splitlines()[:max(0, height - 2)]):
+        description_lines = []
+        for line in description.splitlines():
+            description_lines.extend(textwrap.wrap(line, max(1, width - divider - 2), replace_whitespace=False, drop_whitespace=False) or [""])
+        for index, line in enumerate(description_lines[:max(0, height - 2)]):
             put(win, index + 1, divider + 1, line, max(0, width - divider - 2))
         win.noutrefresh()
 
@@ -221,7 +224,11 @@ def renderer(screen, event_socket):
             curses.doupdate()
             return
 
-        header_lines = max(len(figlet.splitlines()), len(description.splitlines()))
+        description_width = max(1, cols - (cols // 2) - 2)
+        description_lines = []
+        for line in description.splitlines():
+            description_lines.extend(textwrap.wrap(line, description_width, replace_whitespace=False, drop_whitespace=False) or [""])
+        header_lines = max(len(figlet.splitlines()), len(description_lines))
         header_h = min(max(5, header_lines + 2), max(5, usable_rows - 7))
         draw_header(cols, header_h)
 
