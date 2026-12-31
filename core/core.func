@@ -2,3 +2,59 @@
 
 [[ -n "${_CSNG_CORE_FUNC_LOADED:-}" ]] && return 0
 _CSNG_CORE_FUNC_LOADED=1
+
+header_info() {
+	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
+	local app="${1:-${APP:-}}" description="${2:-${APP_DESC:-}}"
+	local scripts_root="${CSNG_SCRIPTS_ROOT:-}" core_root="${CSNG_CORE_ROOT:-}"
+	local banner_file="" banner status root candidate
+	local -a banner_lines=() roots=()
+
+	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
+
+	if command -v figlet > /dev/null 2>&1; then
+		mapfile -t banner_lines < <(figlet -w "${_PRES_BANNER_WIDTH:-100}" "$app")
+	else
+		[[ -n "$scripts_root" ]] && roots+=("$scripts_root")
+		if [[ -n "$core_root" ]]; then
+			roots+=("$core_root" "$(dirname -- "$core_root")")
+		fi
+
+		for root in "${roots[@]}"; do
+			for candidate in \
+				"$root/csng/headers/$app" \
+				"$root/csng/headers/$app.txt"; do
+				if [[ -f "$candidate" && -r "$candidate" ]]; then
+					banner_file="$candidate"
+					break 2
+				fi
+			done
+		done
+
+		if [[ -n "$banner_file" ]]; then
+			mapfile -t banner_lines < "$banner_file"
+		else
+			banner_lines=("CS Next-Gen")
+		fi
+	fi
+
+	printf -v banner '%s\n' "${banner_lines[@]}"
+	banner="${banner%$'\n'}"
+
+	if declare -F ncurses_set_header > /dev/null; then
+		if ncurses_set_header "$banner" "$description"; then
+			return 0
+		else
+			status=$?
+		fi
+		((status == 2)) || return "$status"
+	fi
+
+	if declare -F presentation_header > /dev/null; then
+		presentation_header "$banner" "$description"
+	else
+		printf '%s\n' "$banner"
+		[[ -n "$description" ]] && printf '%s\n' "$description"
+		return 0
+	fi
+}

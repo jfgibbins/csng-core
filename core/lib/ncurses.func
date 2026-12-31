@@ -52,21 +52,6 @@ ncurses_set_header() {
 	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
 }
 
-# Set the header's left-side application name and right-side description.
-# Passing an empty value clears that side; clearing both hides the header.
-ncurses_header() {
-	local name="${1:-}" description="${2:-}" status
-	if ncurses_set_header "$name" "$description"; then
-		return 0
-	else
-		status=$?
-	fi
-	((status == 2)) || return "$status"
-	[[ -n "$name" ]] && printf '%s\n' "$name"
-	[[ -n "$description" ]] && printf '%s\n' "$description"
-	return 0
-}
-
 ncurses_init() {
 	[[ -t 1 && -t 2 && -r /dev/tty && -w /dev/tty ]] || return 0
 	local _size="" _rows="" _cols=""
@@ -160,6 +145,15 @@ def renderer(screen):
             attr |= curses.A_UNDERLINE
         return attr
 
+    header_name_attr = style_attr({
+        "fg": ansi_colors[94], "bg": curses.COLOR_BLACK,
+        "bold": True, "underline": False,
+    })
+    header_description_attr = style_attr({
+        "fg": ansi_colors[92], "bg": curses.COLOR_BLACK,
+        "bold": False, "underline": False,
+    })
+
     def apply_sgr(name, params):
         style = styles[name]
         values = [int(value) if value else 0 for value in params.split(";")] if params else [0]
@@ -244,7 +238,7 @@ def renderer(screen):
         if len(buffers[name]) > 4000:
             buffers[name] = buffers[name][-4000:]
 
-    def draw_text(win, lines, top, left, height, width):
+    def draw_text(win, lines, top, left, height, width, wrap=True, center=False):
         if height <= 0 or width <= 0:
             return
         rendered = []
@@ -254,9 +248,13 @@ def renderer(screen):
                 for char in segment:
                     count = 8 - (len(row) % 8) if char == "\t" else (2 if ord(char) > 0xFFFF else 1)
                     row.extend([(" ", attr)] * count if char == "\t" else [(char, attr)])
-            rendered.extend([row[i:i + width] for i in range(0, len(row), width)] or [[]])
+            if wrap:
+                rendered.extend([row[i:i + width] for i in range(0, len(row), width)] or [[]])
+            else:
+                rendered.append(row[:width])
         for row_index, row in enumerate(rendered[-height:]):
-            col = 0
+            row_width = sum(2 if ord(char) > 0xFFFF else 1 for char, _ in row)
+            col = max(0, (width - row_width) // 2) if center else 0
             for char, attr in row:
                 try:
                     win.addstr(top + row_index, left + col, char, attr)
@@ -324,19 +322,17 @@ def renderer(screen):
         left_width = max(1, (cols * 3) // 4)
         right_width = cols - left_width
 
-        description_left = max(2, cols // 2)
-        description_width = max(1, cols - description_left - 2)
         description_lines = [
-            [(line, base_attr)]
+            [(line, header_description_attr)]
             for line in textwrap.wrap(
-                header_description, width=description_width,
+                header_description, width=max(1, right_width - 3),
                 replace_whitespace=False, drop_whitespace=True,
                 break_long_words=True, break_on_hyphens=False
             )
         ] if header_description else []
-        name_lines = [[(line, base_attr)] for line in header_name.splitlines()] if header_name else []
-        header_visible = bool(header_name or header_description)
-        header_content_height = max(len(name_lines), len(description_lines))
+        name_lines = [[(line, header_name_attr)] for line in header_name.splitlines()] if header_name else []
+        header_visible = bool(header_name)
+        header_content_height = len(name_lines)
         header_height = max(3, header_content_height + 2) if header_visible else 0
 
         # The right-hand sidebar is permanent. The diagnostics pane is
@@ -357,11 +353,8 @@ def renderer(screen):
         if header_visible:
             draw_border(0, 0, header_height, cols, bottom=False)
             if name_lines:
-                draw_text(screen, name_lines, 1, 2, header_height - 2,
-                          max(1, description_left - 4))
-            if description_lines:
-                draw_text(screen, description_lines, 1, description_left, header_height - 2,
-                          description_width)
+                draw_text(screen, name_lines, 1, 1, header_height - 2,
+                          max(1, cols - 2), wrap=False, center=True)
             try:
                 screen.addstr(header_bottom, 0, "╠" + "═" * (left_width - 2) +
                               "╦" + "═" * (cols - left_width - 1) + "╣")
@@ -377,6 +370,9 @@ def renderer(screen):
                         left=False, right=True, top_left="╔", top_right="╗")
             draw_text(screen, buffers["main"], main_top + 1, 1,
                       max(0, main_height - 2), max(1, left_width - 2))
+            if description_lines:
+                draw_text(screen, description_lines, main_top + 1, left_width + 1,
+                          max(0, main_height - 2), max(1, right_width - 3))
             if not header_visible:
                 try:
                     screen.addstr(main_top, 0, "╔" + "═" * (left_width - 2) + "╦" +

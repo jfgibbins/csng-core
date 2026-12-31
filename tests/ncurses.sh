@@ -29,16 +29,16 @@ esac
 
 source "$CORE_DIR/core/lib/ncurses.func"
 source "$CORE_DIR/core/lib/message.func"
-source "$CORE_DIR/core/lib/presentation old.func"
+source "$CORE_DIR/core/core.func"
 ncurses_init
 
 case "$1" in
 	boundary | height-boundary)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
-		figlet() { printf '%s\n' "${@: -1}"; }
-		APP="Fallback title"
-		APP_DESC="Regular terminal"
-		header_info
+		figlet() { printf 'FIGLET[%s]\n' "${@: -1}"; }
+		APP="Ignored application"
+		APP_DESC="Ignored description"
+		header_info "Fallback title" "Regular terminal"
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "fallback message"
@@ -49,9 +49,10 @@ case "$1" in
 	default | override)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		printf 'before header stdout\n'
-		APP="Ncurses test"
-		APP_DESC="Header description"
-		header_info
+		figlet() { printf 'FIGLET[%s]\n' "${@: -1}"; }
+		APP="Ignored application"
+		APP_DESC="Ignored description"
+		header_info "Ncurses test" "Header description with enough extra text to wrap across the right-side column while remaining left justified"
 		VERBOSE=no
 		is_alpine() { return 1; }
 		msg_info "spinner message"
@@ -80,7 +81,7 @@ expected = {
         b"fallback message",
         b"fallback completion",
         b"fallback stderr",
-        b"Fallback title",
+        b"FIGLET[Fallback title]",
         b"Regular terminal",
     ),
     "height-boundary": (
@@ -92,18 +93,23 @@ expected = {
     ),
     "default": (
         b"before header stdout",
-        b"Ncurses test",
+        b"FIGLET[Ncurses test]",
         b"Header description",
+        b"justified",
         b"spinner message",
         b"completed message",
         b"formatted custom message",
         b"description: command not found",
         b"stderr diagnostics",
+        "╦".encode(),
     ),
     "override": (
-        b"Ncurses test",
-        b"Header description",
+        b"FIGLET[Ncurses test]",
+        b"Header",
+        b"description",
+        b"justified",
         b"completed message",
+        "╦".encode(),
     ),
 }[mode]
 missing = [text.decode() for text in expected if text not in capture]

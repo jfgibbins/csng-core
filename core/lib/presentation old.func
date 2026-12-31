@@ -688,22 +688,15 @@ presentation_close() {
 
 # Resolve the legacy script header call into presentation content.
 # The compatibility call supplies values; presentation owns all header output.
+if ! declare -F header_info > /dev/null; then
 header_info() {
-	local app="${APP:-${1:-}}"
+	local app="${1:-${APP:-}}"
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
 	local scripts_root="" banner_file="" banner status
 	local -a banner_lines=()
+	local description="${2:-${APP_DESC:-}}"
 
 	[[ -n "$app" ]] || app="$(basename -- "$caller" .sh)"
-	if declare -F ncurses_set_header > /dev/null; then
-		if ncurses_set_header "$app" "${APP_DESC:-}"; then
-			return 0
-		else
-			status=$?
-		fi
-		((status == 2)) || return "$status"
-	fi
-
 	if command -v figlet > /dev/null 2>&1; then
 		mapfile -t banner_lines < <(figlet -w "${_PRES_BANNER_WIDTH:-100}" "$app")
 	else
@@ -735,8 +728,17 @@ header_info() {
 
 	printf -v banner '%s\n' "${banner_lines[@]}"
 	banner="${banner%$'\n'}"
-	presentation_header "$banner" "${APP_DESC:-}"
+	if declare -F ncurses_set_header > /dev/null; then
+		if ncurses_set_header "$banner" "$description"; then
+			return 0
+		else
+			status=$?
+		fi
+		((status == 2)) || return "$status"
+	fi
+	presentation_header "$banner" "$description"
 }
+fi
 
 # Render independent left and right header columns through the presentation
 # header writer. In sequential mode presentation_write prints the same rows.
