@@ -86,3 +86,9 @@ description # intentional command not found for diag window
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
+
+# Presentation test: fill the main panel to verify its scrolling behavior.
+for ((i = 1; i <= 45; i++)); do
+	printf -v test_line '%02d' "$i"
+	msg_ok "Presentation test: main panel line ${test_line}"
+done
