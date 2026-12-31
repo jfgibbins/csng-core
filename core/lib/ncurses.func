@@ -112,7 +112,6 @@ def clean_text(value):
     return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", str(value))
 
 def renderer(screen, event_socket):
-    locale.setlocale(locale.LC_ALL, "")
     curses.curs_set(0)
     # Leave keyboard input available to the calling shell and its prompts.
     curses.echo()
@@ -272,6 +271,7 @@ def main():
         event_socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         event_socket.bind(path)
         try:
+            locale.setlocale(locale.LC_ALL, "")
             curses.wrapper(renderer, event_socket)
         finally:
             event_socket.close()
