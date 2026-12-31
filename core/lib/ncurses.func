@@ -1,90 +1,24 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# NCURSES.FUNC — LIVE TERMINAL PRESENTATION
+# NCURSES.FUNC — TERMINAL WINDOW PANES
 # ==============================================================================
 
 [[ -n "${_CSNG_NCURSES_LOADED:-}" ]] && return 0
 _CSNG_NCURSES_LOADED=1
 
-# The renderer owns the terminal while active. Application stdout and stderr
-# are forwarded separately so they can occupy their respective presentation
-# panes without changing callers of printf, echo, or external commands.
-
-_ncurses_send() {
-	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
-	python3 "$_CSNG_NCURSES_SCRIPT" send "$_CSNG_NCURSES_SOCKET" "$@" >/dev/null 2>&1
-}
-
-ncurses_header() {
-	_ncurses_send header "$1" "$2"
-}
-
-# Build the application header from values supplied by the calling script.
-header_info() {
-	local app="${1:-${APP:-}}" figlet_text
-	[[ -n "$app" ]] || return 2
-
-	if declare -F get_header >/dev/null 2>&1; then
-		figlet_text="$(get_header "$app")" || return $?
-	elif command -v figlet >/dev/null 2>&1; then
-		figlet_text="$(figlet -w 100 "$app")" || return $?
-	else
-		figlet_text="$app"
-	fi
-
-	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]; then
-		ncurses_header "$figlet_text" "${APP_DESC:-}"
-	else
-		printf '%s\n' "$figlet_text"
-		[[ -z "${APP_DESC:-}" ]] || printf '%s\n' "$APP_DESC"
-	fi
-}
-
-ncurses_kv() {
-	(($# == 2)) || return 2
-	_ncurses_send kv "$1" "$2"
-}
-
-ncurses_progress() {
-	(($# >= 2)) || return 2
-	[[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]] || return 2
-	_ncurses_send progress "$1" "$2" "${3:-}"
-}
-
-_ncurses_stream() {
-	python3 "$_CSNG_NCURSES_SCRIPT" stream "$1" "$_CSNG_NCURSES_SOCKET" >/dev/null 2>&1
-}
-
 _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
-
-	# Restore the application's original output descriptors first. This closes
-	# both forwarding streams after their buffered data has been delivered.
-	exec 1>&"$_CSNG_NCURSES_STDOUT_FD"
-	exec 2>&"$_CSNG_NCURSES_STDERR_FD"
-	wait "${_CSNG_NCURSES_STDOUT_PID:-}" 2>/dev/null || true
-	wait "${_CSNG_NCURSES_STDERR_PID:-}" 2>/dev/null || true
-
-	_ncurses_send shutdown
-	wait "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
-
-	exec {_CSNG_NCURSES_STDOUT_FD}>&-
-	exec {_CSNG_NCURSES_STDERR_FD}>&-
-	rm -rf -- "$_CSNG_NCURSES_TMPDIR"
+	kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	wait "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
+	rm -rf -- "${_CSNG_NCURSES_TMPDIR:-}"
 	unset _CSNG_NCURSES_ACTIVE _CSNG_NCURSES_RENDER_PID
 }
 
 _ncurses_exit() {
 	local status="$1"
-	local previous="${_CSNG_NCURSES_PREVIOUS_EXIT:-}"
 	trap - EXIT
 	_ncurses_shutdown
-	if [[ -n "$previous" ]]; then
-		previous="${previous#trap -- }"
-		previous="${previous% EXIT}"
-		eval "eval $previous"
-	fi
 	return "$status"
 }
 
@@ -97,274 +31,84 @@ ncurses_init() {
 	[[ -n "${TERM:-}" ]] || return 0
 
 	_CSNG_NCURSES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
-	_CSNG_NCURSES_SCRIPT="$_CSNG_NCURSES_TMPDIR/renderer.py"
-	_CSNG_NCURSES_SOCKET="$_CSNG_NCURSES_TMPDIR/events.sock"
+	_CSNG_NCURSES_SCRIPT="$_CSNG_NCURSES_TMPDIR/panes.py"
 
 	cat > "$_CSNG_NCURSES_SCRIPT" <<'PY'
 import curses
-import json
 import locale
 import os
 import re
-import select
-import socket
 import sys
-import textwrap
-from collections import deque
 
-def send_event(path, event):
-    client = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-    try:
-        client.sendto(json.dumps(event, ensure_ascii=False).encode("utf-8"), path)
-    finally:
-        client.close()
-
-def stream_events(channel, path):
-    pending = ""
-    for raw in iter(lambda: sys.stdin.buffer.read1(4096), b""):
-        pending += raw.decode("utf-8", "replace")
-        while True:
-            separators = [position for position in (pending.find("\n"), pending.find("\r")) if position >= 0]
-            if not separators:
-                break
-            position = min(separators)
-            separator = pending[position]
-            line, pending = pending[:position], pending[position + 1:]
-            send_event(path, {"type": channel, "text": line, "replace": separator == "\r"})
-    if pending:
-        send_event(path, {"type": channel, "text": pending})
-
-def clean_text(value):
-    return re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", str(value))
-
-def renderer(screen, event_socket):
+def renderer(screen):
     curses.curs_set(0)
-    # Leave keyboard input available to the calling shell and its prompts.
-    curses.echo()
-    curses.nocbreak()
     screen.keypad(False)
-
-    output = deque(maxlen=1000)
-    diagnostics = deque(maxlen=300)
-    properties = {}
-    figlet = ""
-    description = ""
-    progress = (0, 0, "")
-    running = True
-
-    def put(win, y, x, value, width):
-        if width <= 0:
-            return
-        value = clean_text(value).replace("\t", "    ")
-        try:
-            win.addnstr(y, x, value, width)
-        except curses.error:
-            pass
 
     def border(win):
         height, width = win.getmaxyx()
         if height < 2 or width < 2:
             return
-        horizontal = "═" * max(0, width - 2)
         try:
-            win.addstr(0, 0, "╔" + horizontal + "╗")
+            win.addstr(0, 0, "╔" + "═" * (width - 2) + "╗")
             for row in range(1, height - 1):
                 win.addstr(row, 0, "║")
                 win.addstr(row, width - 1, "║")
-            win.addstr(height - 1, 0, "╚" + horizontal + "╝")
+            win.addstr(height - 1, 0, "╚" + "═" * (width - 2) + "╝")
         except curses.error:
             pass
-
-    def draw_box(y, x, height, width, heading, lines):
-        if height < 2 or width < 2:
-            return
-        win = curses.newwin(height, width, y, x)
-        border(win)
-        if heading:
-            put(win, 0, 2, " " + heading + " ", max(0, width - 4))
-        inner_width = width - 2
-        rendered = []
-        for line in lines:
-            line = clean_text(line).replace("\\t", "    ")
-            rendered.extend(textwrap.wrap(line, max(1, inner_width), replace_whitespace=False, drop_whitespace=False) or [""])
-        visible = rendered[-(height - 2):] if height > 2 else []
-        for index, line in enumerate(visible):
-            put(win, index + 1, 1, line, inner_width)
         win.noutrefresh()
 
-    def draw_header(width, height):
-        if height < 2 or width < 4:
-            return
-        win = curses.newwin(height, width, 0, 0)
-        border(win)
-        divider = width // 2
-        try:
-            for row in range(1, height - 1):
-                win.addstr(row, divider, "║")
-        except curses.error:
-            pass
-        put(win, 0, 2, " APPLICATION ", max(0, divider - 2))
-        put(win, 0, divider + 2, " DESCRIPTION ", max(0, width - divider - 4))
-        for index, line in enumerate(figlet.splitlines()[:max(0, height - 2)]):
-            put(win, index + 1, 1, line, max(0, divider - 2))
-        description_lines = []
-        for line in description.splitlines():
-            description_lines.extend(textwrap.wrap(line, max(1, width - divider - 2), replace_whitespace=False, drop_whitespace=False) or [""])
-        for index, line in enumerate(description_lines[:max(0, height - 2)]):
-            put(win, index + 1, divider + 1, line, max(0, width - divider - 2))
-        win.noutrefresh()
-
-    def layout():
+    while True:
         rows, cols = screen.getmaxyx()
-        usable_rows = max(0, rows - 1)  # Preserve the final row for the shell prompt.
-        if usable_rows < 8 or cols < 30:
-            screen.erase()
-            put(screen, 0, 0, "Terminal is too small for the ncurses presentation.", max(0, cols - 1))
+        screen.erase()
+
+        if rows < 10 or cols < 30:
             screen.noutrefresh()
             curses.doupdate()
-            return
+            curses.napms(200)
+            continue
 
-        description_width = max(1, cols - (cols // 2) - 2)
-        description_lines = []
-        for line in description.splitlines():
-            description_lines.extend(textwrap.wrap(line, description_width, replace_whitespace=False, drop_whitespace=False) or [""])
-        header_lines = max(len(figlet.splitlines()), len(description_lines))
-        header_h = min(max(5, header_lines + 2), max(5, usable_rows - 7))
-        draw_header(cols, header_h)
+        usable_rows = rows - 1
+        header_h = max(4, usable_rows // 4)
+        lower_h = usable_rows - header_h
+        diagnostic_h = max(3, lower_h // 4)
+        main_h = lower_h - diagnostic_h
+        left_w = (cols * 3) // 4
+        right_w = cols - left_w
 
-        progress_y = usable_rows - 1
-        diag_h = min(7, max(4, usable_rows // 6)) if diagnostics else 0
-        diag_y = progress_y - diag_h
-        main_y = header_h
-        main_h = max(2, diag_y - main_y)
-        main_left_w = max(2, (cols * 3) // 4)
-        main_right_w = cols - main_left_w
+        panes = (
+            (0, 0, header_h, cols),
+            (header_h, 0, main_h, left_w),
+            (header_h, left_w, main_h, right_w),
+            (header_h + main_h, 0, diagnostic_h, cols),
+        )
 
-        draw_box(main_y, 0, main_h, main_left_w, "OUTPUT", list(output)[-max(0, main_h - 2):])
-        property_lines = [f"{key}: {value}" for key, value in properties.items()]
-        draw_box(main_y, main_left_w, main_h, main_right_w, "PROPERTIES", property_lines)
+        for y, x, height, width in panes:
+            if height >= 2 and width >= 2:
+                border(curses.newwin(height, width, y, x))
 
-        if diagnostics:
-            draw_box(diag_y, 0, diag_h, cols, "DIAGNOSTICS", list(diagnostics)[-max(0, diag_h - 2):])
-
-        screen.move(progress_y, 0)
-        screen.clrtoeol()
-        current, total, label = progress
-        ratio = min(1.0, max(0.0, current / total)) if total > 0 else 0.0
-        bar_width = max(1, cols - len(label) - 19)
-        filled = int(bar_width * ratio)
-        bar = "█" * filled + "░" * (bar_width - filled)
-        progress_text = f"{label} [{bar}] {current}/{total} ({ratio:.0%})"
-        put(screen, progress_y, 0, progress_text, max(0, cols - 1))
-        screen.noutrefresh()
         curses.doupdate()
-
-    event_socket.setblocking(False)
-    while running:
-        try:
-            while True:
-                payload = event_socket.recv(65535)
-                event = json.loads(payload.decode("utf-8"))
-                kind = event.get("type")
-                if kind == "stdout":
-                    line = clean_text(event.get("text", ""))
-                    if event.get("replace") and output:
-                        output[-1] = line
-                    else:
-                        output.append(line)
-                elif kind == "stderr":
-                    line = clean_text(event.get("text", ""))
-                    if event.get("replace") and diagnostics:
-                        diagnostics[-1] = line
-                    else:
-                        diagnostics.append(line)
-                elif kind == "header":
-                    figlet, description = event.get("figlet", ""), event.get("description", "")
-                elif kind == "kv":
-                    properties[event.get("key", "")] = event.get("value", "")
-                elif kind == "progress":
-                    progress = (int(event.get("current", 0)), int(event.get("total", 0)), event.get("label", ""))
-                elif kind == "shutdown":
-                    running = False
-                    break
-        except BlockingIOError:
-            pass
-        except (OSError, ValueError, json.JSONDecodeError):
-            pass
-
-        select.select([event_socket], [], [], 0.08)
-        layout()
-
-    layout()
+        curses.napms(200)
 
 def main():
-    mode = sys.argv[1]
-    if mode == "send":
-        path = sys.argv[2]
-        command = sys.argv[3]
-        if command == "header":
-            event = {"type": "header", "figlet": sys.argv[4], "description": sys.argv[5]}
-        elif command == "kv":
-            event = {"type": "kv", "key": sys.argv[4], "value": sys.argv[5]}
-        elif command == "progress":
-            event = {"type": "progress", "current": int(sys.argv[4]), "total": int(sys.argv[5]), "label": " ".join(sys.argv[6:])}
-        else:
-            event = {"type": command}
-        send_event(path, event)
-    elif mode == "stream":
-        stream_events(sys.argv[2], sys.argv[3])
-    elif mode == "render":
-        path = sys.argv[2]
-        event_socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        event_socket.bind(path)
-        try:
-            locale.setlocale(locale.LC_ALL, "")
-            curses.wrapper(renderer, event_socket)
-        finally:
-            event_socket.close()
-            try:
-                os.unlink(path)
-            except FileNotFoundError:
-                pass
+    locale.setlocale(locale.LC_ALL, "")
+    curses.wrapper(renderer)
 
 if __name__ == "__main__":
     main()
 PY
 
-	# Use a private terminfo entry without alternate-screen capabilities. The
-	# presentation remains visible after curses restores the terminal.
 	if ! infocmp -1 "$TERM" 2>/dev/null |
 		sed -E '/^[[:space:]]*(smcup|rmcup)=/d' |
 		tic -x -o "$_CSNG_NCURSES_TMPDIR" - >/dev/null 2>&1; then
 		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
-		unset _CSNG_NCURSES_TMPDIR _CSNG_NCURSES_SCRIPT _CSNG_NCURSES_SOCKET
+		unset _CSNG_NCURSES_TMPDIR _CSNG_NCURSES_SCRIPT
 		return 0
 	fi
 
-	TERMINFO="$_CSNG_NCURSES_TMPDIR" python3 "$_CSNG_NCURSES_SCRIPT" render "$_CSNG_NCURSES_SOCKET" </dev/tty >/dev/tty 2>/dev/null &
+	TERMINFO="$_CSNG_NCURSES_TMPDIR" python3 "$_CSNG_NCURSES_SCRIPT" </dev/tty >/dev/tty 2>/dev/null &
 	_CSNG_NCURSES_RENDER_PID=$!
-
-	local attempt
-	for ((attempt = 0; attempt < 50; attempt++)); do
-		[[ -S "$_CSNG_NCURSES_SOCKET" ]] && break
-		kill -0 "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || break
-		sleep 0.02
-	done
-	if [[ ! -S "$_CSNG_NCURSES_SOCKET" ]]; then
-		wait "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
-		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
-		unset _CSNG_NCURSES_TMPDIR _CSNG_NCURSES_SCRIPT _CSNG_NCURSES_SOCKET _CSNG_NCURSES_RENDER_PID
-		return 0
-	fi
-
-	exec {_CSNG_NCURSES_STDOUT_FD}>&1
-	exec {_CSNG_NCURSES_STDERR_FD}>&2
-	exec > >(_ncurses_stream stdout)
-	_CSNG_NCURSES_STDOUT_PID=$!
-	exec 2> >(_ncurses_stream stderr)
-	_CSNG_NCURSES_STDERR_PID=$!
 	_CSNG_NCURSES_ACTIVE=true
 
-	_CSNG_NCURSES_PREVIOUS_EXIT="$(trap -p EXIT)"
 	trap '_ncurses_exit "$?"' EXIT
 }
