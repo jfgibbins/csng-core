@@ -51,6 +51,8 @@ variables() {
 
 	NSAPP="${APP,,}"
 	NSAPP="${NSAPP// /}"
+	var_template_ctid_start="${var_template_ctid_start:-800}"
+	var_clone_ctid_start="${var_clone_ctid_start:-900}"
 	if [[ -z "${var_install:-}" ]]; then
 		case "${var_method:-normal}" in
 			clone | template | update) ;;

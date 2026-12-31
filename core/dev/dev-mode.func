@@ -63,10 +63,10 @@ _csng_mode_checklist() {
 	local selected="" rc
 	shift 5
 
-	[[ -t 0 && -r /dev/tty && -w /dev/tty && "${TERM:-dumb}" != dumb ]] || return 0
+	[[ -t 0 && -r /dev/tty && -w /dev/tty && "${TERM:-dumb}" != dumb ]] || return 3
 	if ! command -v whiptail >/dev/null 2>&1; then
 		printf 'whiptail is unavailable; skipping %s selection.\n' "$title" >&2
-		return 0
+		return 3
 	fi
 
 	if selected=$(whiptail --title "$title" --separate-output --checklist "$prompt" \
@@ -75,28 +75,72 @@ _csng_mode_checklist() {
 	else
 		rc=$?
 		case "$rc" in
-			1 | 255) return 0 ;;
+			1 | 255) return 2 ;;
 			*) return "$rc" ;;
 		esac
 	fi
 }
 
 _csng_prompt_dev_mode() {
-	local i selected
+	local i selected mode state rc
+	local -A enabled=()
+	local -a modes=()
 	local -a choices=()
 
+	IFS=',' read -ra modes <<< "${dev_mode:-}"
+	for mode in "${modes[@]}"; do
+		mode="${mode//[[:space:]]/}"
+		mode="${mode,,}"
+		[[ -n "$mode" ]] && enabled["$mode"]=1
+	done
+	[[ "${var_verbose:-no}" == "yes" ]] && enabled[verbose]=1
+
 	for ((i = 0; i < ${#_CSNG_DEV_MODE_MENU_OPTIONS[@]}; i += 2)); do
-		choices+=("${_CSNG_DEV_MODE_MENU_OPTIONS[i]}" "${_CSNG_DEV_MODE_MENU_OPTIONS[i + 1]}" OFF)
+		mode="${_CSNG_DEV_MODE_MENU_OPTIONS[i]}"
+		state=OFF
+		[[ -n "${enabled[$mode]:-}" ]] && state=ON
+		choices+=("$mode" "${_CSNG_DEV_MODE_MENU_OPTIONS[i + 1]}" "$state")
 	done
 
-	selected="$(_csng_mode_checklist "Developer Modes" \
-		"Select the developer modes to enable:" 16 78 7 "${choices[@]}")" || {
-		local rc=$?
+	if selected="$(_csng_mode_checklist "Developer Modes" \
+		"Select the developer modes to enable:" 16 78 7 "${choices[@]}")"; then
+		dev_mode="$selected"
+		return 0
+	else
+		rc=$?
+		[[ "$rc" == 2 || "$rc" == 3 ]] && return 0
 		printf 'Unable to display the developer mode selector (whiptail status %d).\n' "$rc" >&2
 		return "$rc"
-	}
-	[[ -n "$selected" ]] && dev_mode="$selected"
-	return 0
+	fi
+}
+
+dev_mode_menu() {
+	local previous_dev_mode="${dev_mode:-}"
+	local previous_trace="${DEV_MODE_TRACE:-false}"
+	local previous_verbose="${var_verbose:-no}"
+	local selected_verbose=false
+
+	_csng_prompt_dev_mode || return $?
+	[[ "${dev_mode:-}" != "$previous_dev_mode" ]] || return 0
+
+	if [[ " ${dev_mode:-} " == *" verbose "* ]]; then
+		selected_verbose=true
+	fi
+	if [[ "$previous_verbose" == "yes" && "$selected_verbose" == false ]]; then
+		var_verbose=no
+	fi
+
+	parse_dev_mode --quiet
+	if [[ "$previous_trace" == true && "${DEV_MODE_TRACE:-false}" != true ]]; then
+		set +x
+	fi
+	set_std_mode
+	color
+	if [[ -n "${dev_mode:-}" ]]; then
+		msg_ok "Developer modes updated: ${dev_mode}"
+	else
+		msg_ok "Developer modes disabled."
+	fi
 }
 
 parse_dev_mode() {

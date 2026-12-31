@@ -65,21 +65,51 @@ _CSNG_DEBUG_MODE_MENU_OPTIONS=(
 )
 
 _csng_prompt_debug_mode() {
-	local i selected
+	local i selected rc section state
+	local -A enabled=()
+	local -a sections=()
 	local -a choices=()
 
+	IFS=',' read -ra sections <<< "${debug_mode:-}"
+	for section in "${sections[@]}"; do
+		section="${section//[[:space:]]/}"
+		section="${section,,}"
+		[[ -n "$section" ]] && enabled["$section"]=1
+	done
+	[[ "${_CSNG_DEBUG_MODE_ALL:-false}" == true ]] && enabled[build]=1
+
 	for ((i = 0; i < ${#_CSNG_DEBUG_MODE_MENU_OPTIONS[@]}; i += 2)); do
-		choices+=("${_CSNG_DEBUG_MODE_MENU_OPTIONS[i]}" "${_CSNG_DEBUG_MODE_MENU_OPTIONS[i + 1]}" OFF)
+		section="${_CSNG_DEBUG_MODE_MENU_OPTIONS[i]}"
+		state=OFF
+		[[ -n "${enabled[$section]:-}" ]] && state=ON
+		choices+=("$section" "${_CSNG_DEBUG_MODE_MENU_OPTIONS[i + 1]}" "$state")
 	done
 
-	selected="$(_csng_mode_checklist "Debug Sections" \
-		"Select the debug sections to enable:" 10 70 3 "${choices[@]}")" || {
-		local rc=$?
+	if selected="$(_csng_mode_checklist "Debug Sections" \
+		"Select the debug sections to enable:" 10 70 3 "${choices[@]}")"; then
+		debug_mode="$selected"
+		return 0
+	else
+		rc=$?
+		[[ "$rc" == 2 || "$rc" == 3 ]] && return 0
 		printf 'Unable to display the debug mode selector (whiptail status %d).\n' "$rc" >&2
 		return "$rc"
-	}
-	[[ -n "$selected" ]] && debug_mode="$selected"
-	return 0
+	fi
+}
+
+debug_mode_menu() {
+	local previous_debug_mode="${debug_mode:-}"
+
+	_csng_prompt_debug_mode || return $?
+	[[ "${debug_mode:-}" != "$previous_debug_mode" ]] || return 0
+
+	parse_debug_mode --quiet
+	color
+	if [[ -n "${debug_mode:-}" ]]; then
+		msg_ok "Debug sections updated: ${debug_mode}"
+	else
+		msg_ok "Debug sections disabled."
+	fi
 }
 
 parse_debug_mode() {

@@ -71,9 +71,10 @@ function update_script() {
 	exit
 }
 
+# start
 mode=userdefaults start
-build_container
-description
+# build_container
+#description
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"

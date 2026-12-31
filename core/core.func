@@ -3,6 +3,97 @@
 [[ -n "${_CSNG_CORE_FUNC_LOADED:-}" ]] && return 0
 _CSNG_CORE_FUNC_LOADED=1
 
+if ! declare -F exit_script > /dev/null 2>&1; then
+	exit_script() {
+		exit 0
+	}
+fi
+
+_csng_summary_item() {
+	local key="${1:?setting key required}"
+	local value="${2-}"
+	local formatted="${3-}"
+	local label="${4:-$formatted}"
+
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] &&
+		declare -F ncurses_set_value > /dev/null 2>&1; then
+		ncurses_set_value "$key" "$value" "$label"
+	else
+		echo -e "$formatted"
+	fi
+}
+
+_csng_summary_sidebar_item() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] &&
+		declare -F ncurses_set_value > /dev/null 2>&1 || return 0
+	ncurses_set_value "${1:?setting key required}" "${2-}" "${3:-$1}"
+}
+
+_csng_summary_clear() {
+	if [[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] &&
+		declare -F ncurses_clear_values > /dev/null 2>&1; then
+		ncurses_clear_values
+	fi
+}
+
+_cs_host_arch() {
+	local arch
+	arch="$(uname -m 2>/dev/null)" || return
+	case "$arch" in
+		x86_64 | amd64) printf 'amd64\n' ;;
+		aarch64 | arm64) printf 'arm64\n' ;;
+		*) printf '%s\n' "$arch" ;;
+	esac
+}
+
+_pveam_available() {
+	if declare -F _cs_probe_read > /dev/null 2>&1 && _cs_probe_read pveam; then
+		return 0
+	fi
+	command -v pveam > /dev/null 2>&1 || return 127
+	pveam available -section system
+}
+
+_cs_host_version_line() {
+	local raw="${PVEVERSION:-}" version
+	if [[ -z "$raw" || "$raw" == "N/A" ]]; then
+		if command -v pveversion > /dev/null 2>&1; then
+			raw="$(pveversion 2>/dev/null | head -n 1)" || raw=""
+		fi
+	fi
+	if [[ "$raw" == */* ]]; then
+		version="${raw#*/}"
+		version="${version%%/*}"
+	else
+		version="$raw"
+	fi
+	printf 'Proxmox VE Version: %s\n' "${version:-unknown}"
+}
+
+_csng_repo_ref() {
+	local root="${1:-}" url="${2:-}" ref=""
+	if [[ -n "$root" && -d "$root" ]] && command -v git > /dev/null 2>&1; then
+		ref="$(git -C "$root" describe --tags --always --dirty 2>/dev/null)" || ref=""
+	fi
+	if [[ -z "$ref" && -n "$url" ]]; then
+		ref="${url%/}"
+		ref="${ref##*/}"
+	fi
+	printf '%s\n' "$ref"
+}
+
+_cs_engine_ref_line() {
+	local ref
+	ref="$(_csng_repo_ref "${CSNG_CORE_ROOT:-}" "${CSNG_CORE_URL:-}")"
+	[[ -n "$ref" ]] && printf 'Engine ref: %s\n' "$ref"
+}
+
+_cs_scripts_ref_line() {
+	local ref
+	ref="$(_csng_repo_ref "${CSNG_SCRIPTS_ROOT:-}" "${CSNG_SCRIPTS_URL:-}")"
+	[[ -n "$ref" ]] && printf 'Scripts ref: %s\n' "$ref"
+}
+
 header_info() {
 	local caller="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
 	local app="${1:-${APP:-}}" description="${2:-${APP_DESC:-}}"

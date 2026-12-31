@@ -203,7 +203,7 @@ validate_container_id() {
 	local ctid="$1"
 
 	# Check if ID is numeric
-	if ! [[ "$ctid" =~ ^[0-9]+$ ]]; then
+	if ! [[ "$ctid" =~ ^[0-9]+$ ]] || ((10#$ctid < 100)); then
 		return 1
 	fi
 
@@ -246,6 +246,12 @@ get_valid_container_id() {
 	if ! [[ "$suggested_id" =~ ^[0-9]+$ ]]; then
 		suggested_id=$(pvesh get /cluster/nextid 2> /dev/null || echo 100)
 	fi
+	if ! [[ "$suggested_id" =~ ^[0-9]+$ ]]; then
+		msg_error "Could not obtain a numeric container ID"
+		return 1
+	fi
+	suggested_id=$((10#$suggested_id))
+	((suggested_id >= 100)) || suggested_id=100
 
 	# Bounded, because the loop above had no exit. Exit code 109 is documented
 	# for exactly this and was never reachable.

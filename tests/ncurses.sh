@@ -26,7 +26,7 @@ case "$1" in
 	height-below) stty rows 39 cols 101 < /dev/tty ;;
 	default) stty rows 41 cols 101 < /dev/tty ;;
 	override) stty rows 24 cols 80 < /dev/tty ;;
-	interactive | overflow | trace | dev-pause) stty rows 41 cols 101 < /dev/tty ;;
+	interactive | overflow | trace | dev-pause | sidebar | dialog | dialog-session | start-dialog-session | settings-exit) stty rows 41 cols 101 < /dev/tty ;;
 esac
 
 source "$CORE_DIR/core/lib/ncurses.func"
@@ -81,6 +81,15 @@ case "$1" in
 		[[ "$name" == "Ada Lovelace" && "$secret" == "s3cr3t" ]]
 		printf 'visible=%s\n' "$name"
 		;;
+	sidebar)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		ncurses_set_value "Stale" "remove"
+		ncurses_clear_values
+		ncurses_set_value "CTID" "100" "🆔 Container ID:"
+		ncurses_set_value "OS" "ubuntu (26.04)" "🖥️ Operating System:"
+		_csng_summary_item "RAM" "512 MiB" "RAM Size: 512 MiB"
+		printf 'sidebar main output retained\n'
+		;;
 	overflow)
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		for ((i = 1; i <= 60; i++)); do
@@ -110,8 +119,120 @@ case "$1" in
 		msg_info "Developer pause test"
 		printf 'developer pause resumed\n'
 		;;
+	dialog)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		result=$(whiptail --menu test 3>&1 1>&2 2>&3)
+		[[ "$result" == "selected-item" ]]
+		if whiptail --yesno cancel; then
+			printf 'expected whiptail cancel status\n' >&2
+			exit 1
+		else
+			dialog_status=$?
+		fi
+		[[ "$dialog_status" == 1 ]]
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		printf 'dialog transition restored value=%s status=%s\n' "$result" "$dialog_status"
+		;;
+	dialog-session)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		dialog_batch() {
+			local result status
+			result=$(whiptail --menu test 3>&1 1>&2 2>&3)
+			[[ "$result" == "selected-item" ]]
+			if whiptail --yesno cancel; then
+				return 1
+			else
+				status=$?
+			fi
+			[[ "$status" == 1 ]]
+		}
+		ncurses_dialog_session dialog_batch
+		if ! stty -a < /dev/tty | grep -Eq '(^|[;[:space:]])-echo([;[:space:]]|$)'; then
+			printf 'ncurses terminal mode was not restored after dialog session\n' >&2
+			exit 1
+		fi
+		printf 'dialog session remained suspended between whiptail calls\n'
+		;;
+	start-dialog-session)
+		source "$CORE_DIR/core/ui/menu.func"
+		_csng_source_repo_file() { :; }
+		pveversion() { :; }
+		runtime_script_status_guard() { return 0; }
+		install_script() {
+			[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+			printf 'preflight remains in ncurses\n'
+			dialog_batch() {
+				[[ "${_CSNG_NCURSES_DIALOG_SESSION:-false}" == true ]]
+				local result status
+				result=$(whiptail --menu test 3>&1 1>&2 2>&3)
+				[[ "$result" == "selected-item" ]]
+				nano default.vars
+				if whiptail --yesno cancel; then
+					return 1
+				else
+					status=$?
+				fi
+				[[ "$status" == 1 ]]
+			}
+			ncurses_dialog_session dialog_batch
+		}
+		start
+		if ! stty -a < /dev/tty | grep -Eq '(^|[;[:space:]])-echo([;[:space:]]|$)'; then
+			printf 'start did not resume ncurses after install dialogs\n' >&2
+			exit 1
+		fi
+		printf 'start kept consecutive whiptail calls in one dialog session\n'
+		;;
+	settings-exit)
+		source "$CORE_DIR/core/ui/menu.func"
+		get_app_defaults_path() { printf '/nonexistent/csng-test-app.vars'; }
+		exit_script() { printf 'SETTINGS_EXIT_CALLED\n' >&2; }
+		settings_exit_session() {
+			settings_menu
+			printf 'SETTINGS_RETURNED\n'
+		}
+		ncurses_dialog_session settings_exit_session
+		printf 'SETTINGS_SESSION_RETURNED\n'
+		;;
 esac
 EOF
+
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/whiptail" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+if stty -a < /dev/tty | grep -Eq '(^|[;[:space:]])-echo([;[:space:]]|$)'; then
+	printf 'whiptail invoked before ncurses released terminal mode\n' >&2
+	exit 92
+fi
+
+case "$*" in
+	*"SETTINGS Menu"*)
+		printf 'FAKE_SETTINGS_CANCEL\n' >&2
+		exit 1
+		;;
+	*--menu*)
+		printf 'FAKE_WHIPTAIL_MENU\n'
+		printf 'selected-item\n' >&2
+		;;
+	*--yesno*)
+		printf 'FAKE_WHIPTAIL_YESNO\n'
+		exit 1
+		;;
+esac
+EOF
+cat >"$tmp/bin/nano" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ! -t 1 || ! -t 2 ]]; then
+	printf 'editor did not inherit the real terminal\n' >&2
+	exit 93
+fi
+printf 'FAKE_NANO_EDITOR\n'
+EOF
+chmod +x "$tmp/bin/whiptail" "$tmp/bin/nano"
 
 run_case() {
 	local mode="$1" capture="$tmp/$1.typescript"
@@ -121,10 +242,15 @@ run_case() {
 		script -q -e -c "bash '$tmp/child.sh' '$mode'" "$capture" >/dev/null
 	python3 - "$capture" "$mode" <<'PY'
 from pathlib import Path
+import re
 import sys
 
 capture = Path(sys.argv[1]).read_bytes()
 mode = sys.argv[2]
+search_capture = (
+    re.sub(rb"[^ -~]", b"", re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", capture))
+    if mode == "sidebar" else capture
+)
 expected = {
     "width-below": (
         b"fallback message",
@@ -155,6 +281,12 @@ expected = {
         b"stderr diagnostics",
         "╦".encode(),
     ),
+    "sidebar": (
+        b"Container ID = 100",
+        b"Operating System = ubuntu (26.04)",
+        b"RAM Size = 512 MiB",
+        b"sidebar main output retained",
+    ),
     "default": (
         b"before header stdout",
         b"FIGLET[Ncurses test]",
@@ -180,10 +312,42 @@ expected = {
         b"trace payload",
         b"trace child completed",
     ),
+    "dialog": (
+        b"FAKE_WHIPTAIL_MENU",
+        b"FAKE_WHIPTAIL_YESNO",
+        b"dialog transition restored value=selected-item status=1",
+    ),
+    "dialog-session": (
+        b"FAKE_WHIPTAIL_MENU",
+        b"FAKE_WHIPTAIL_YESNO",
+        b"dialog session remained suspended between whiptail calls",
+    ),
+    "start-dialog-session": (
+        b"FAKE_WHIPTAIL_MENU",
+        b"FAKE_NANO_EDITOR",
+        b"FAKE_WHIPTAIL_YESNO",
+        b"start kept consecutive whiptail calls in one dialog session",
+        b"preflight remains in ncurses",
+    ),
+    "settings-exit": (
+        b"SETTINGS_EXIT_CALLED",
+    ),
 }[mode]
-missing = [text.decode() for text in expected if text not in capture]
+missing = [text.decode() for text in expected if text not in search_capture]
 if missing:
+    if mode == "sidebar":
+        print(search_capture[-4000:].decode(errors="replace"), file=sys.stderr)
     raise SystemExit(f"FAIL ncurses {mode} case missing: {', '.join(missing)}")
+if mode == "settings-exit" and (
+    b"SETTINGS_RETURNED" in capture or b"SETTINGS_SESSION_RETURNED" in capture
+):
+    raise SystemExit("FAIL ncurses Settings Exit Script returned to its caller")
+if mode == "settings-exit" and b"did not acknowledge frame_ready" in capture:
+    raise SystemExit("FAIL ncurses exit waited for a redraw while the renderer was suspended")
+if mode == "sidebar" and b"Stale" in search_capture:
+    raise SystemExit("FAIL ncurses sidebar clear retained a stale value")
+if mode == "sidebar" and "🆔".encode() not in capture:
+    raise SystemExit("FAIL ncurses sidebar discarded icon labels")
 if mode in ("default", "override") and b"Terminated" in capture:
     raise SystemExit("FAIL ncurses spinner shutdown leaked a Terminated notice")
 print(f"PASS ncurses {mode} case")
@@ -196,6 +360,11 @@ run_case boundary
 run_case default
 run_case override CSNG_NCURSES_MIN_WIDTH=79 CSNG_NCURSES_MIN_HEIGHT=23
 run_case trace
+run_case sidebar
+run_case dialog "PATH=$tmp/bin:$PATH"
+run_case dialog-session "PATH=$tmp/bin:$PATH"
+run_case start-dialog-session "PATH=$tmp/bin:$PATH"
+run_case settings-exit "PATH=$tmp/bin:$PATH"
 
 run_interactive_case() {
 	local capture="$tmp/interactive.typescript"

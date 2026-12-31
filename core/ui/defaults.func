@@ -257,11 +257,20 @@ base_settings() {
 	fi
 
 	# Validate and set Container ID
-	local requested_id="${var_ctid:-$NEXTID}"
+	local requested_id="${var_ctid:-}"
+	if [[ -z "$requested_id" ]]; then
+		# A CSNG footer can reserve var_ctid under lock; only choose a method
+		# base when no reservation was supplied.
+		case "${var_method:-normal}" in
+			template) requested_id="${var_template_ctid_start:-800}" ;;
+			clone) requested_id="${var_clone_ctid_start:-900}" ;;
+			*) requested_id="$NEXTID" ;;
+		esac
+	fi
 	if ! validate_container_id "$requested_id"; then
-		# Only show warning if user manually specified an ID (not auto-assigned)
+		# Only show warning if the script or user manually specified an ID.
 		if [[ -n "${var_ctid:-}" ]]; then
-			msg_warn "Container ID $requested_id is already in use. Using next available ID: $(get_valid_container_id "$requested_id")"
+			msg_warn "Container ID $requested_id is invalid or unavailable. Using next available ID: $(get_valid_container_id "$requested_id")"
 		fi
 		requested_id=$(get_valid_container_id "$requested_id")
 	fi

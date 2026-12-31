@@ -56,6 +56,121 @@ ncurses_sync() {
 	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/frame_ready"
 }
 
+ncurses_dialog_begin() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	declare -F stop_spinner >/dev/null && stop_spinner
+	ncurses_sync || return $?
+	rm -f -- "$_CSNG_NCURSES_TMPDIR/dialog_ready"
+	printf '__dialog_begin__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/dialog_ready"
+}
+
+ncurses_dialog_end() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
+	rm -f -- "$_CSNG_NCURSES_TMPDIR/dialog_resumed"
+	printf '__dialog_end__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
+	_ncurses_wait_for_marker "$_CSNG_NCURSES_TMPDIR/dialog_resumed"
+}
+
+ncurses_dialog_session() {
+	local rc
+	if [[ "${_CSNG_NCURSES_DIALOG_SESSION:-false}" == true ]] ||
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" != true ]] ||
+		[[ -z "$(type -P whiptail 2>/dev/null)" ]]; then
+		"$@"
+		return $?
+	fi
+
+	local _ncurses_dialog_tty _ncurses_dialog_stdout _ncurses_dialog_stderr
+	exec {_ncurses_dialog_tty}<>/dev/tty || return 1
+	if ncurses_dialog_begin; then
+		:
+	else
+		rc=$?
+		exec {_ncurses_dialog_tty}>&-
+		return "$rc"
+	fi
+	exec {_ncurses_dialog_stdout}>&1 || {
+		rc=$?
+		ncurses_dialog_end || printf 'Unable to resume ncurses after dialog setup failure\n' > /dev/tty
+		exec {_ncurses_dialog_tty}>&-
+		return "$rc"
+	}
+	exec {_ncurses_dialog_stderr}>&2 || {
+		rc=$?
+		exec 1>&"$_ncurses_dialog_stdout"
+		exec {_ncurses_dialog_stdout}>&-
+		ncurses_dialog_end || printf 'Unable to resume ncurses after dialog setup failure\n' > /dev/tty
+		exec {_ncurses_dialog_tty}>&-
+		return "$rc"
+	}
+	if ! exec 1>&"$_ncurses_dialog_tty" 2>&"$_ncurses_dialog_tty"; then
+		exec 1>&"$_ncurses_dialog_stdout" 2>&"$_ncurses_dialog_stderr"
+		exec {_ncurses_dialog_stdout}>&-
+		exec {_ncurses_dialog_stderr}>&-
+		exec {_ncurses_dialog_tty}>&-
+		ncurses_dialog_end || printf 'Unable to resume ncurses after dialog setup failure\n' > /dev/tty
+		return 1
+	fi
+
+	# Editors and other full-screen tools need the real terminal throughout the menu flow.
+	local _CSNG_NCURSES_DIALOG_SESSION=true
+	if "$@"; then
+		rc=0
+	else
+		rc=$?
+	fi
+
+	if ! exec 1>&"$_ncurses_dialog_stdout" 2>&"$_ncurses_dialog_stderr"; then
+		printf 'Unable to restore ncurses output streams after dialog session\n' > /dev/tty
+		return 1
+	fi
+	exec {_ncurses_dialog_stdout}>&-
+	exec {_ncurses_dialog_stderr}>&-
+	exec {_ncurses_dialog_tty}>&-
+
+	if ! ncurses_dialog_end; then
+		printf 'Unable to resume ncurses display after dialog session\n' > /dev/tty
+		return 1
+	fi
+	return "$rc"
+}
+
+# Do not shadow command -v on systems where the external dialog is absent.
+if [[ -n "$(type -P whiptail 2>/dev/null)" ]]; then
+	whiptail() {
+		if [[ "${_CSNG_NCURSES_ACTIVE:-false}" != true ]]; then
+			command whiptail "$@"
+			return $?
+		fi
+
+		local capture_result=false rc
+		[[ -e /dev/fd/3 ]] && capture_result=true
+		local dialog_session="${_CSNG_NCURSES_DIALOG_SESSION:-false}"
+		if [[ "$dialog_session" != true ]]; then
+			ncurses_dialog_begin || return $?
+		fi
+
+		if [[ "$capture_result" == true ]]; then
+			if command whiptail "$@" > /dev/tty; then
+				rc=0
+			else
+				rc=$?
+			fi
+		elif command whiptail "$@" > /dev/tty 2> /dev/tty; then
+			rc=0
+		else
+			rc=$?
+		fi
+
+		if [[ "$dialog_session" != true ]] && ! ncurses_dialog_end; then
+			printf 'Unable to resume ncurses display after whiptail dialog\n' > /dev/tty
+			return 1
+		fi
+		return "$rc"
+	}
+fi
+
 ncurses_pause() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
 	declare -F stop_spinner >/dev/null && stop_spinner
@@ -75,8 +190,13 @@ _ncurses_shutdown() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 0
 
 	declare -F stop_spinner >/dev/null && stop_spinner
-	ncurses_sync || printf 'Unable to flush final ncurses frame before shutdown\n' >&2
-	if [[ -e "$_CSNG_NCURSES_TMPDIR/scrollbars_active" ]] &&
+	local dialog_paused=false
+	[[ -e "$_CSNG_NCURSES_TMPDIR/dialog_ready" ]] && dialog_paused=true
+	if [[ "$dialog_paused" == false ]]; then
+		ncurses_sync || printf 'Unable to flush final ncurses frame before shutdown\n' >&2
+	fi
+	if [[ "$dialog_paused" == false ]] &&
+		[[ -e "$_CSNG_NCURSES_TMPDIR/scrollbars_active" ]] &&
 		declare -F msg_pause >/dev/null; then
 		msg_pause "Output exceeded the visible pane height" ||
 			printf 'Unable to wait for ncurses output review\n' >&2
@@ -117,6 +237,17 @@ _ncurses_exit() {
 ncurses_set_header() {
 	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
 	printf '%s\0%s\0' "${1:-}" "${2:-}" >&"$_CSNG_NCURSES_CONTROL_FD"
+}
+
+ncurses_set_value() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	local key="${1:?setting key required}" value="${2-}" label="${3:-$1}"
+	printf '__sidebar_value__:%s\0%s\037%s\0' "$key" "$label" "$value" >&"$_CSNG_NCURSES_CONTROL_FD"
+}
+
+ncurses_clear_values() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] || return 2
+	printf '__sidebar_clear__\0\0' >&"$_CSNG_NCURSES_CONTROL_FD"
 }
 
 ncurses_main_content_width() {
@@ -161,6 +292,7 @@ ncurses_init() {
 import curses
 import locale
 import os
+import re
 import select
 import signal
 import textwrap
@@ -212,6 +344,7 @@ def renderer(screen):
     input_paused = False
     input_drawn = False
     input_secret = False
+    dialog_paused = False
     review_mode = False
     status_text = ""
     dirty = True
@@ -222,6 +355,7 @@ def renderer(screen):
     open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
+    sidebar_values = {}
 
     def style_attr(style):
         nonlocal next_pair
@@ -247,6 +381,14 @@ def renderer(screen):
     header_description_attr = style_attr({
         "fg": ansi_colors[92], "bg": curses.COLOR_BLACK,
         "bold": False, "underline": False,
+    })
+    sidebar_value_attr = style_attr({
+        "fg": ansi_colors[92], "bg": curses.COLOR_BLACK,
+        "bold": False, "underline": False,
+    })
+    sidebar_label_attr = style_attr({
+        "fg": ansi_colors[93], "bg": curses.COLOR_BLACK,
+        "bold": True, "underline": False,
     })
 
     def apply_sgr(name, params):
@@ -465,14 +607,6 @@ def renderer(screen):
 
     last_size = (0, 0)
     while True:
-        rows, cols = screen.getmaxyx()
-        if rows < 8 or cols < 30:
-            curses.napms(200)
-            continue
-        if (rows, cols) != last_size:
-            dirty = True
-            last_size = (rows, cols)
-
         ready, _, _ = select.select(list(streams.values()), [], [], 0.05)
         for fd in ready:
             name = next(key for key, value in streams.items() if value == fd)
@@ -492,11 +626,39 @@ def renderer(screen):
                         command = parts[index]
                         argument = parts[index + 1]
                         if command == b"__shutdown__":
+                            if dialog_paused:
+                                curses.reset_prog_mode()
+                                screen.keypad(True)
+                                screen.nodelay(True)
+                                curses.flushinp()
+                                screen.clearok(True)
+                                curses.curs_set(0)
+                                dialog_paused = False
                             shutdown_requested = True
                             dirty = True
                         elif command == b"__flush__":
                             flush_requested = True
                             flush_ack_pending = True
+                        elif command == b"__dialog_begin__":
+                            drain_output_streams()
+                            curses.endwin()
+                            print("\033[2J\033[H", end="", flush=True)
+                            dialog_paused = True
+                            open(os.path.join(base, "dialog_ready"), "w").close()
+                        elif command == b"__dialog_end__":
+                            curses.reset_prog_mode()
+                            screen.keypad(True)
+                            screen.nodelay(True)
+                            curses.flushinp()
+                            screen.clearok(True)
+                            curses.curs_set(0)
+                            dialog_paused = False
+                            dirty = True
+                            try:
+                                os.unlink(os.path.join(base, "dialog_ready"))
+                            except FileNotFoundError:
+                                pass
+                            open(os.path.join(base, "dialog_resumed"), "w").close()
                         elif command == b"__input_begin__":
                             drain_output_streams()
                             input_paused = True
@@ -521,6 +683,21 @@ def renderer(screen):
                         elif command == b"__status__":
                             status_text = argument.decode("utf-8", errors="replace")
                             dirty = True
+                        elif command == b"__sidebar_clear__":
+                            sidebar_values.clear()
+                            dirty = True
+                        elif command.startswith(b"__sidebar_value__:"):
+                            key = command[len(b"__sidebar_value__:"):].decode("utf-8", errors="replace")
+                            raw_label, separator, raw_value = argument.partition(b"\x1f")
+                            label = raw_label.decode("utf-8", errors="replace") if separator else key
+                            value = raw_value.decode("utf-8", errors="replace") if separator else argument.decode("utf-8", errors="replace")
+                            label = re.sub(r"\x1b\[[0-9;]*m", "", label)
+                            label = label.replace("\t", " ").splitlines()[0].split(":", 1)[0].strip() or key
+                            if value:
+                                sidebar_values[key] = (label, value)
+                            else:
+                                sidebar_values.pop(key, None)
+                            dirty = True
                         else:
                             header_name = command.decode("utf-8", errors="replace")
                             header_description = argument.decode("utf-8", errors="replace")
@@ -536,6 +713,17 @@ def renderer(screen):
             drain_output_streams()
             flush_requested = False
             dirty = True
+
+        if dialog_paused:
+            continue
+
+        rows, cols = screen.getmaxyx()
+        if rows < 8 or cols < 30:
+            curses.napms(200)
+            continue
+        if (rows, cols) != last_size:
+            dirty = True
+            last_size = (rows, cols)
 
         if not input_paused:
             navigation_keys = (
@@ -603,6 +791,18 @@ def renderer(screen):
                 )
                 if not wrapped:
                     description_lines.append([])
+        sidebar_lines = list(description_lines)
+        if sidebar_values:
+            if sidebar_lines:
+                sidebar_lines.append([])
+            for key, (label, value) in sidebar_values.items():
+                value_lines = value.splitlines() or [""]
+                for index, value_line in enumerate(value_lines):
+                    prefix = f"{label} = " if index == 0 else "  "
+                    sidebar_lines.append([
+                        (prefix, sidebar_label_attr),
+                        (value_line, sidebar_value_attr),
+                    ])
         name_lines = [[(line, header_name_attr)] for line in header_name.splitlines()] if header_name else []
         header_visible = bool(header_name)
         header_content_height = len(name_lines)
@@ -653,8 +853,8 @@ def renderer(screen):
             draw_scrollbar(main_top + 1, left_width - 2, main_view_height,
                            main_total, main_view_height, main_start,
                            focused_pane == "main")
-            if description_lines:
-                draw_text(screen, description_lines, main_top + 1, left_width + 1,
+            if sidebar_lines:
+                draw_text(screen, sidebar_lines, main_top + 1, left_width + 1,
                           max(0, main_height - 2), max(1, right_width - 3))
             if not header_visible:
                 try:

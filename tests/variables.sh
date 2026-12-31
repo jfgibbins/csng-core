@@ -36,6 +36,8 @@ variables
 [[ "${warnings[0]}" == *"using 'archlinux'"* ]]
 [[ "$NSAPP" == "pkistack" ]]
 [[ "$var_install" == "custom-install" ]]
+[[ "$var_template_ctid_start" == "800" ]]
+[[ "$var_clone_ctid_start" == "900" ]]
 [[ "$CTTYPE" == "0" ]]
 [[ "$DEBIAN_DEFAULT_CODENAME" == "trixie" ]]
 [[ "$UBUNTU_DEFAULT_CODENAME" == "resolute" ]]
@@ -69,11 +71,19 @@ variables
 )
 
 (
+	var_template_ctid_start=700
+	var_clone_ctid_start=850
+	variables
+	[[ "$var_template_ctid_start" == "700" ]]
+	[[ "$var_clone_ctid_start" == "850" ]]
+)
+
+(
 	unset OS_LATEST_VERSION OS_CODENAME
 	unset DEBIAN_DEFAULT_CODENAME UBUNTU_DEFAULT_CODENAME ALPINE_DEFAULT_VERSION
 	variables
 	[[ "$DEBIAN_DEFAULT_CODENAME" == "trixie" ]]
-	[[ "$UBUNTU_DEFAULT_CODENAME" == "noble" ]]
+	[[ "$UBUNTU_DEFAULT_CODENAME" == "resolute" ]]
 	[[ "$ALPINE_DEFAULT_VERSION" == "3.23" ]]
 )
 
