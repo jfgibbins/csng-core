@@ -75,12 +75,12 @@ def renderer(screen):
         line[0] = "╠"
         line[seam] = junction
         line[-1] = "╣"
+        linewin = curses.newwin(1, cols, row, 0)
         try:
-            screen.addstr(row, 0, "".join(line[:-1]))
-            screen.addstr(row, cols - 1, line[-1])
-            screen.noutrefresh()
+            linewin.addstr(0, 0, "".join(line))
         except curses.error:
             pass
+        linewin.noutrefresh()
 
     while True:
         rows, cols = screen.getmaxyx()
