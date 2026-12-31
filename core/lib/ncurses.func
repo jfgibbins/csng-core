@@ -243,6 +243,19 @@ def renderer(screen):
                 if col >= width:
                     break
 
+    def text_row_count(lines, width):
+        if width <= 0:
+            return 0
+        count = 0
+        visible_lines = lines[:-1] if lines and not lines[-1] else lines
+        for line in visible_lines:
+            length = 0
+            for segment, _ in line:
+                for char in segment:
+                    length += 8 - (length % 8) if char == "\\t" else (2 if ord(char) > 0xFFFF else 1)
+            count += max(1, (length + width - 1) // width)
+        return count
+
     def draw_border(y, x, height, width, top=True, bottom=True,
                     left=True, right=True, top_left="╔", top_right="╗",
                     bottom_left="╚", bottom_right="╝"):
@@ -312,7 +325,9 @@ def renderer(screen):
         # The right-hand sidebar is permanent. The diagnostics pane is
         # allocated only after stderr actually supplies data.
         diag_visible = received["diag"]
-        diag_height = max(3, min(rows // 4, usable_bottom // 2)) if diag_visible else 0
+        diag_content_rows = text_row_count(buffers["diag"], cols - 2) if diag_visible else 0
+        max_diag_height = max(3, min(rows // 4, usable_bottom // 2))
+        diag_height = min(max_diag_height, max(3, diag_content_rows + 2)) if diag_visible else 0
         max_header_height = max(3, usable_bottom - diag_height - 1)
         if header_visible:
             header_height = min(header_height, max_header_height)
