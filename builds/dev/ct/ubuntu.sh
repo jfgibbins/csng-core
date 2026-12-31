@@ -32,7 +32,7 @@ var_unprivileged="${var_unprivileged:-1}"
 # header_info "$APP"
 # variables
 
-ncurses_header "name" "description"
+ncurses_header "Ubuntu Setup" "Preparing the Ubuntu container environment"
 
 # # Presentation test: exercise spinner start, wait, and completion messages.
 msg_info "Presentation test: preparing Ubuntu environment"
