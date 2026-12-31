@@ -75,13 +75,13 @@ def renderer(screen):
         "control": os.open(os.path.join(base, "control"), os.O_RDWR | os.O_NONBLOCK),
     }
     # Use a fixed black background and retain ANSI SGR styling per stream.
-    curses.start_color()
     try:
+        curses.start_color()
         curses.use_default_colors()
+        curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)
+        base_attr = curses.color_pair(1)
     except curses.error:
-        pass
-    curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)
-    base_attr = curses.color_pair(1)
+        base_attr = curses.A_NORMAL
     screen.bkgd(" ", base_attr)
     color_pairs = {}
     next_pair = 2
@@ -145,6 +145,12 @@ def renderer(screen):
                 style["bg"] = ansi_colors[value - 10]
             elif 100 <= value <= 107:
                 style["bg"] = ansi_colors[value - 10]
+        if 38 in values or 48 in values:
+            for index, value in enumerate(values[:-2]):
+                if value in (38, 48) and values[index + 1] == 5:
+                    color = values[index + 2]
+                    if 0 <= color < curses.COLORS:
+                        style["fg" if value == 38 else "bg"] = color
 
     def append_text(name, char):
         line = buffers[name][-1]
