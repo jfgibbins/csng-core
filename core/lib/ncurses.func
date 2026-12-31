@@ -43,30 +43,42 @@ def renderer(screen):
     curses.curs_set(0)
     screen.keypad(False)
 
-    def border(win, shared_left=False, open_right=False):
+    def border(win, open_right=False, draw_top=True, draw_bottom=True):
         height, width = win.getmaxyx()
         if height < 2 or width < 2:
             return
         try:
-            if shared_left:
-                top = "╦" + "═" * (width - 2) + "╗"
-                bottom = "╩" + "═" * (width - 2) + "╝"
-            elif open_right:
-                top = "╔" + "═" * (width - 2)
-                bottom = "╚" + "═" * (width - 2)
-            else:
-                top = "╔" + "═" * (width - 2) + "╗"
-                bottom = "╚" + "═" * (width - 2) + "╝"
+            if draw_top:
+                if open_right:
+                    top = "╔" + "═" * (width - 1)
+                else:
+                    top = "╔" + "═" * (width - 2) + "╗"
+                win.addstr(0, 0, top)
 
-            win.addstr(0, 0, top)
             for row in range(1, height - 1):
                 win.addstr(row, 0, "║")
                 if not open_right:
                     win.addstr(row, width - 1, "║")
-            win.addstr(height - 1, 0, bottom)
+
+            if draw_bottom:
+                if open_right:
+                    bottom = "╚" + "═" * (width - 1)
+                else:
+                    bottom = "╚" + "═" * (width - 2) + "╝"
+                win.addstr(height - 1, 0, bottom)
         except curses.error:
             pass
         win.noutrefresh()
+
+    def shared_border(row, seam, junction):
+        line = ["═"] * cols
+        line[0] = "╠"
+        line[seam] = junction
+        line[-1] = "╣"
+        try:
+            screen.addstr(row, 0, "".join(line))
+        except curses.error:
+            pass
 
     while True:
         rows, cols = screen.getmaxyx()
@@ -87,19 +99,23 @@ def renderer(screen):
         right_w = cols - left_w
 
         panes = (
-            (0, 0, header_h, cols, False, False),
-            (header_h, 0, main_h, left_w, False, True),
-            (header_h, left_w - 1, main_h, right_w + 1, True, False),
-            (header_h + main_h, 0, diagnostic_h, cols, False, False),
+            (0, 0, header_h, cols, False, True, False),
+            (header_h - 1, 0, main_h + 1, left_w, True, False, False),
+            (header_h - 1, left_w - 1, main_h + 1, right_w + 1, False, False, False),
+            (header_h + main_h - 1, 0, diagnostic_h + 1, cols, False, False, True),
         )
 
-        for y, x, height, width, shared_left, open_right in panes:
+        for y, x, height, width, open_right, draw_top, draw_bottom in panes:
             if height >= 2 and width >= 2:
                 border(
                     curses.newwin(height, width, y, x),
-                    shared_left=shared_left,
                     open_right=open_right,
+                    draw_top=draw_top,
+                    draw_bottom=draw_bottom,
                 )
+
+        shared_border(header_h - 1, left_w - 1, "╦")
+        shared_border(header_h + main_h - 1, left_w - 1, "╩")
 
         curses.doupdate()
         curses.napms(200)
