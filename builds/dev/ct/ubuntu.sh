@@ -8,8 +8,8 @@ source "$_csng_boot" || source <(curl -fsSL "${CSNG_CORE_URL:-https://raw.github
 # Source: https://ubuntu.com/
 
 (
-	dev_mode=1
-	debug_mode=all
+	dev_mode=
+	debug_mode=
 	parse_debug_mode
 
 	msg_separator "Non-interactive message samples"
@@ -82,13 +82,13 @@ function update_script() {
 
 # mode=userdefaults start
 # build_container
-description # intentional command not found for diag window
+# description # intentional command not found for diag window
 
 msg_ok "Completed successfully!"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 
 # Presentation test: fill the main panel to verify its scrolling behavior.
-for ((i = 1; i <= 45; i++)); do
+for ((i = 1; i <= 5; i++)); do
 	printf -v test_line '%02d' "$i"
 	msg_ok "Presentation test: main panel line ${test_line}"
 done

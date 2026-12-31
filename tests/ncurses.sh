@@ -26,12 +26,13 @@ case "$1" in
 	height-below) stty rows 39 cols 101 < /dev/tty ;;
 	default) stty rows 41 cols 101 < /dev/tty ;;
 	override) stty rows 24 cols 80 < /dev/tty ;;
-	interactive | overflow) stty rows 41 cols 101 < /dev/tty ;;
+	interactive | overflow | trace | dev-pause) stty rows 41 cols 101 < /dev/tty ;;
 esac
 
 source "$CORE_DIR/core/lib/ncurses.func"
 source "$CORE_DIR/core/lib/message.func"
 source "$CORE_DIR/core/core.func"
+[[ "$1" != trace ]] || DEV_MODE_TRACE=true
 ncurses_init
 
 case "$1" in
@@ -91,13 +92,31 @@ case "$1" in
 		sleep 0.3
 		printf 'overflow child completed\n'
 		;;
+	trace)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == false ]]
+		set -x
+		for ((i = 1; i <= 500; i++)); do
+			printf 'trace payload %04d\n' "$i"
+		done
+		set +x
+		sleep 0.3
+		printf 'trace child completed\n'
+		;;
+	dev-pause)
+		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
+		DEV_MODE_PAUSE=true
+		VERBOSE=yes
+		is_alpine() { return 1; }
+		msg_info "Developer pause test"
+		printf 'developer pause resumed\n'
+		;;
 esac
 EOF
 
 run_case() {
 	local mode="$1" capture="$tmp/$1.typescript"
 	shift
-	env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 "$@" \
+	timeout 30s env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 "$@" \
 		CORE_DIR="$CORE_DIR" TERM=xterm-256color \
 		script -q -e -c "bash '$tmp/child.sh' '$mode'" "$capture" >/dev/null
 	python3 - "$capture" "$mode" <<'PY'
@@ -156,6 +175,11 @@ expected = {
         b"completed message",
         "╦".encode(),
     ),
+    "trace": (
+        b"CSNG ncurses display disabled for dev_mode=trace",
+        b"trace payload",
+        b"trace child completed",
+    ),
 }[mode]
 missing = [text.decode() for text in expected if text not in capture]
 if missing:
@@ -171,6 +195,7 @@ run_case height-below
 run_case boundary
 run_case default
 run_case override CSNG_NCURSES_MIN_WIDTH=79 CSNG_NCURSES_MIN_HEIGHT=23
+run_case trace
 
 run_interactive_case() {
 	local capture="$tmp/interactive.typescript"
@@ -202,6 +227,29 @@ print("PASS ncurses interactive input, secret, and pause")
 PY
 }
 
+run_dev_pause_case() {
+	local capture="$tmp/dev-pause.typescript"
+	{
+		sleep 0.5
+		printf '\r'
+	} | timeout 15s env CSNG_NCURSES_MIN_WIDTH=100 CSNG_NCURSES_MIN_HEIGHT=40 \
+		CORE_DIR="$CORE_DIR" TERM=xterm-256color \
+		script -q -e -c "bash '$tmp/child.sh' dev-pause" "$capture" >/dev/null
+	python3 - "$capture" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+capture = Path(sys.argv[1]).read_bytes()
+plain = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", capture)
+for text in (b"Developer pause test", b"[PAUSE]", b"Press Enter to continue",
+             b"developer pause resumed"):
+    if text not in plain:
+        raise SystemExit(f"FAIL ncurses developer pause missing: {text.decode()}")
+print("PASS ncurses developer-mode pause resumes on Enter")
+PY
+}
+
 run_overflow_case() {
 	local capture="$tmp/overflow.typescript"
 	{
@@ -224,4 +272,5 @@ PY
 }
 
 run_interactive_case
+run_dev_pause_case
 run_overflow_case

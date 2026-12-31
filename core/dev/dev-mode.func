@@ -46,9 +46,61 @@ _csng_print_mode_context() {
 # net is consumed directly by build.func during the pre-module fetch phase.
 # All other modes are parsed once the engine modules have loaded.
 _CSNG_DEV_MODE_FLAGS=(net timing trace pause)
+_CSNG_DEV_MODE_MENU_OPTIONS=(
+	net "Report remote fetches with elapsed time and URL"
+	timing "Enable timing diagnostics (limited in CSNG-core)"
+	trace "Print executed shell commands"
+	pause "Pause after informational messages"
+	verbose "Enable verbose output"
+)
+
+_csng_mode_checklist() {
+	local title="${1:?title required}"
+	local prompt="${2:?prompt required}"
+	local height="${3:?height required}"
+	local width="${4:?width required}"
+	local list_height="${5:?list height required}"
+	local selected="" rc
+	shift 5
+
+	[[ -t 0 && -r /dev/tty && -w /dev/tty && "${TERM:-dumb}" != dumb ]] || return 0
+	if ! command -v whiptail >/dev/null 2>&1; then
+		printf 'whiptail is unavailable; skipping %s selection.\n' "$title" >&2
+		return 0
+	fi
+
+	if selected=$(whiptail --title "$title" --separate-output --checklist "$prompt" \
+		"$height" "$width" "$list_height" "$@" 3>&1 1>&2 2>&3); then
+		printf '%s' "${selected//$'\n'/,}"
+	else
+		rc=$?
+		case "$rc" in
+			1 | 255) return 0 ;;
+			*) return "$rc" ;;
+		esac
+	fi
+}
+
+_csng_prompt_dev_mode() {
+	local i selected
+	local -a choices=()
+
+	for ((i = 0; i < ${#_CSNG_DEV_MODE_MENU_OPTIONS[@]}; i += 2)); do
+		choices+=("${_CSNG_DEV_MODE_MENU_OPTIONS[i]}" "${_CSNG_DEV_MODE_MENU_OPTIONS[i + 1]}" OFF)
+	done
+
+	selected="$(_csng_mode_checklist "Developer Modes" \
+		"Select the developer modes to enable:" 16 78 7 "${choices[@]}")" || {
+		local rc=$?
+		printf 'Unable to display the developer mode selector (whiptail status %d).\n' "$rc" >&2
+		return "$rc"
+	}
+	[[ -n "$selected" ]] && dev_mode="$selected"
+	return 0
+}
 
 parse_dev_mode() {
-	local mode flag
+	local mode flag quiet="${1:-}"
 	local -a modes=()
 
 	for flag in "${_CSNG_DEV_MODE_FLAGS[@]}"; do
@@ -73,7 +125,7 @@ parse_dev_mode() {
 		fi
 	done
 
-	dev_mode_context
+	[[ "$quiet" == "--quiet" ]] || dev_mode_context
 	return 0
 }
 
@@ -106,5 +158,10 @@ set_std_mode() {
 	fi
 }
 
+# Resolve an explicitly empty setting before build-ui.func initializes ncurses.
+if [[ ${dev_mode+x} == x && -z "$dev_mode" ]]; then
+	_csng_prompt_dev_mode || return $?
+fi
+
 # Initialize developer-mode configuration when this module is sourced.
-parse_dev_mode
+parse_dev_mode --quiet

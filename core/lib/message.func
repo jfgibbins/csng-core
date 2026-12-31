@@ -361,6 +361,33 @@ _msg_read_end() {
 	fi
 }
 
+_msg_wait_for_enter() {
+	local tty_settings status restore_status
+	tty_settings="$(stty -g < /dev/tty)" || return $?
+	stty -echo icanon icrnl < /dev/tty || return $?
+	_msg_read_begin || {
+		status=$?
+		stty "$tty_settings" < /dev/tty || return $?
+		return "$status"
+	}
+
+	if IFS= read -r < /dev/tty; then
+		status=0
+	else
+		status=$?
+	fi
+
+	if stty "$tty_settings" < /dev/tty; then
+		:
+	else
+		restore_status=$?
+		_msg_read_end || return $?
+		return "$restore_status"
+	fi
+	_msg_read_end || return $?
+	((status == 0)) || return "$status"
+}
+
 # Read a normal, visible line of input.
 # Args: prompt, optional variable name (defaults to REPLY).
 msg_input() {
@@ -494,11 +521,7 @@ msg_info() {
 
 		if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 			printf '\n%b[PAUSE]%b Press Enter to continue...' "${DBG}" "${CL}"
-			_msg_read_begin || return $?
-			read -r < /dev/tty
-			local status=$?
-			_msg_read_end || return $?
-			((status == 0)) || return "$status"
+			_msg_wait_for_enter || return $?
 		fi
 
 		return
@@ -510,11 +533,7 @@ msg_info() {
 	if [[ "${DEV_MODE_PAUSE:-false}" == "true" ]]; then
 		stop_spinner
 		printf '\n%b[PAUSE]%b Press Enter to continue...' "${YWB}" "${CL}"
-		_msg_read_begin || return $?
-		read -r < /dev/tty
-		local status=$?
-		_msg_read_end || return $?
-		((status == 0)) || return "$status"
+		_msg_wait_for_enter || return $?
 	fi
 }
 

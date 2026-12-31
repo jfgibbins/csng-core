@@ -144,6 +144,10 @@ ncurses_init() {
 	command -v infocmp >/dev/null 2>&1 || return 0
 	command -v tic >/dev/null 2>&1 || return 0
 	[[ -n "${TERM:-}" ]] || return 0
+	if [[ "${DEV_MODE_TRACE:-false}" == true ]]; then
+		printf 'CSNG ncurses display disabled for dev_mode=trace to avoid flooding the diagnostic pane.\n' >&2
+		return 0
+	fi
 
 	_CSNG_NCURSES_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/csng-ncurses.XXXXXX")" || return 0
 	_CSNG_NCURSES_SCRIPT="$_CSNG_NCURSES_TMPDIR/panes.py"
@@ -167,6 +171,7 @@ def renderer(screen):
     curses.curs_set(0)
     screen.keypad(True)
     screen.nodelay(True)
+    screen.clearok(True)
 
     base = os.environ["CSNG_NCURSES_TMPDIR"]
     streams = {

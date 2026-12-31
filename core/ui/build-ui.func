@@ -23,6 +23,7 @@ _CSNG_LOADED_MODULES+=(core/core.func)
 # Implemented with custom CSNG source file - Incomplete implmentation
 _csng_source_repo_file core core/dev/error_handler.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev/error_handler.func)
+# These modules may prompt for explicitly empty mode values; keep them before ncurses_init.
 # Implemented with custom CSNG source file - Partial implementation
 _csng_source_repo_file core core/dev/dev-mode.func || return $?
 _CSNG_LOADED_MODULES+=(core/dev/dev-mode.func)
@@ -39,7 +40,6 @@ _CSNG_LOADED_MODULES+=(core/api/api.func)
 # ==============================================================================
 # 2. Build UI functions
 # ==============================================================================
-set_std_mode
 variables() {
 	:
 }
@@ -58,6 +58,14 @@ maxkeys_check() {
 
 # Register the ncurses window for final rendering when the script exits.
 ncurses_init
+
+if [[ -n "${dev_mode:-}" ]]; then
+	dev_mode_context
+fi
+if [[ -n "${debug_mode:-}" ]]; then
+	debug_mode_context
+fi
+set_std_mode
 
 # ==============================================================================
 # 3. Source validation, defaults, advanced UI, and menu modules
