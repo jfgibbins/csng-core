@@ -192,8 +192,8 @@ def renderer(screen):
                 draw_text(screen, description_lines, 1, description_left, header_height - 2,
                           description_width)
             try:
-                screen.addstr(header_bottom, 0, "╠" + "═" * (left_width - 1) +
-                              "╦" + "═" * (cols - left_width - 2) + "╣")
+                screen.addstr(header_bottom, 0, "╠" + "═" * (left_width - 2) +
+                              "╦" + "═" * (cols - left_width - 1) + "╣")
             except curses.error:
                 pass
 
@@ -216,8 +216,8 @@ def renderer(screen):
         if diag_visible and diag_height >= 2:
             draw_border(diag_top, 0, diag_height, cols, top=False, bottom=False)
             try:
-                screen.addstr(diag_top, 0, "╠" + "═" * (left_width - 1) +
-                              "╩" + "═" * (cols - left_width - 2) + "╣")
+                screen.addstr(diag_top, 0, "╠" + "═" * (left_width - 2) +
+                              "╩" + "═" * (cols - left_width - 1) + "╣")
             except curses.error:
                 pass
             draw_text(screen, buffers["diag"], diag_top + 1, 1,
@@ -225,8 +225,8 @@ def renderer(screen):
 
         # The bottom boundary is permanent, whether diagnostics are visible or not.
         try:
-            screen.addstr(usable_bottom, 0, "╚" + "═" * (left_width - 1) +
-                          "╩" + "═" * (cols - left_width - 2) + "╝")
+            screen.addstr(usable_bottom, 0, "╚" + "═" * (left_width - 2) +
+                          "╩" + "═" * (cols - left_width - 1) + "╝")
         except curses.error:
             pass
 
