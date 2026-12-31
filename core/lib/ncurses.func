@@ -74,6 +74,8 @@ def renderer(screen):
         "control": os.open(os.path.join(base, "control"), os.O_RDWR | os.O_NONBLOCK),
     }
     buffers = {"main": [""], "diag": [""]}
+    received = {"main": False, "diag": False}
+    open(os.path.join(base, "ready"), "w").close()
     header_name = ""
     header_description = ""
 
@@ -176,10 +178,12 @@ def renderer(screen):
             replace_whitespace=False, drop_whitespace=True,
             break_long_words=True, break_on_hyphens=False
         ) if header_description else []
+        name_lines = header_name.splitlines() if header_name else []
         header_visible = bool(header_name or header_description)
-        header_height = min(max(3, len(description_lines) + 2), max(3, usable_bottom // 2)) if header_visible else 0
+        header_content_height = max(len(name_lines), len(description_lines))
+        header_height = min(max(3, header_content_height + 2), max(3, usable_bottom // 2)) if header_visible else 0
 
-        diag_visible = bool(any(buffers["diag"]))
+        diag_visible = received["diag"]
         diag_height = min(max(3, min(rows // 4, len(buffers["diag"]) + 2)), max(3, usable_bottom // 2)) if diag_visible else 0
         header_bottom = header_height - 1 if header_visible else 0
         diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
@@ -190,11 +194,9 @@ def renderer(screen):
 
         if header_visible:
             draw_border(0, 0, header_height, cols, bottom=False)
-            if header_name:
-                try:
-                    screen.addnstr(1, 2, header_name, max(0, description_left - 4))
-                except curses.error:
-                    pass
+            if name_lines:
+                draw_text(screen, name_lines, 1, 2, header_height - 2,
+                          max(1, description_left - 4))
             if description_lines:
                 draw_text(screen, description_lines, 1, description_left, header_height - 2,
                           description_width)
@@ -254,12 +256,20 @@ PY
 		python3 "$_CSNG_NCURSES_SCRIPT" </dev/tty >/dev/tty 2>/dev/null &
 	_CSNG_NCURSES_RENDER_PID=$!
 
-	# Wait until the renderer has opened its FIFO readers before redirecting.
+	# Wait until curses is initialized and the renderer has opened its FIFO readers.
 	local _ncurses_wait=0
-	while [[ ! -e "$_CSNG_NCURSES_TMPDIR/stdout" || $_ncurses_wait -ge 50 ]]; do
+	while [[ ! -e "$_CSNG_NCURSES_TMPDIR/ready" && $_ncurses_wait -lt 100 ]]; do
+		kill -0 "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || break
 		((_ncurses_wait+=1))
 		sleep 0.01
 	done
+	if [[ ! -e "$_CSNG_NCURSES_TMPDIR/ready" ]]; then
+		kill "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
+		wait "$_CSNG_NCURSES_RENDER_PID" 2>/dev/null || true
+		rm -rf -- "$_CSNG_NCURSES_TMPDIR"
+		unset _CSNG_NCURSES_TMPDIR _CSNG_NCURSES_SCRIPT _CSNG_NCURSES_RENDER_PID
+		return 0
+	fi
 
 	exec {_CSNG_NCURSES_ORIG_STDOUT}>&1
 	exec {_CSNG_NCURSES_ORIG_STDERR}>&2
