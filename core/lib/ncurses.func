@@ -14,6 +14,7 @@ _ncurses_shutdown() {
 	exec 1>&"$_CSNG_NCURSES_ORIG_STDOUT" 2>&"$_CSNG_NCURSES_ORIG_STDERR"
 	exec {_CSNG_NCURSES_ORIG_STDOUT}>&-
 	exec {_CSNG_NCURSES_ORIG_STDERR}>&-
+	exec {_CSNG_NCURSES_CONTROL_FD}>&-
 
 	kill "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
 	wait "${_CSNG_NCURSES_RENDER_PID:-}" 2>/dev/null || true
@@ -127,19 +128,6 @@ def renderer(screen):
         except curses.error:
             pass
 
-    def read_control():
-        nonlocal header_name, header_description
-        pending = getattr(read_control, "pending", b"")
-        try:
-            pending += os.read(streams["control"], 65536)
-        except BlockingIOError:
-            pass
-        parts = pending.split(b"\0")
-        read_control.pending = parts[-1]
-        parts = parts[:-1]
-        for index in range(0, len(parts) - 1, 2):
-            header_name = parts[index].decode("utf-8", errors="replace")
-            header_description = parts[index + 1].decode("utf-8", errors="replace")
 
     while True:
         rows, cols = screen.getmaxyx()
@@ -185,6 +173,9 @@ def renderer(screen):
 
         diag_visible = received["diag"]
         diag_height = min(max(3, min(rows // 4, len(buffers["diag"]) + 2)), max(3, usable_bottom // 2)) if diag_visible else 0
+        max_header_height = max(3, usable_bottom - diag_height - 1)
+        if header_visible:
+            header_height = min(header_height, max_header_height)
         header_bottom = header_height - 1 if header_visible else 0
         diag_top = usable_bottom - diag_height + 1 if diag_visible else usable_bottom + 1
 
