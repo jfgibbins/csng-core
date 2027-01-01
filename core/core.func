@@ -36,62 +36,13 @@ _csng_summary_clear() {
 	fi
 }
 
-_cs_host_arch() {
-	local arch
-	arch="$(uname -m 2>/dev/null)" || return
-	case "$arch" in
-		x86_64 | amd64) printf 'amd64\n' ;;
-		aarch64 | arm64) printf 'arm64\n' ;;
-		*) printf '%s\n' "$arch" ;;
-	esac
-}
-
-_pveam_available() {
-	if declare -F _cs_probe_read > /dev/null 2>&1 && _cs_probe_read pveam; then
+_csng_emit_or_defer() {
+	local message="${1-}"
+	if declare -F ncurses_defer_dialog_output > /dev/null 2>&1 &&
+		ncurses_defer_dialog_output text "$message"; then
 		return 0
 	fi
-	command -v pveam > /dev/null 2>&1 || return 127
-	pveam available -section system
-}
-
-_cs_host_version_line() {
-	local raw="${PVEVERSION:-}" version
-	if [[ -z "$raw" || "$raw" == "N/A" ]]; then
-		if command -v pveversion > /dev/null 2>&1; then
-			raw="$(pveversion 2>/dev/null | head -n 1)" || raw=""
-		fi
-	fi
-	if [[ "$raw" == */* ]]; then
-		version="${raw#*/}"
-		version="${version%%/*}"
-	else
-		version="$raw"
-	fi
-	printf 'Proxmox VE Version: %s\n' "${version:-unknown}"
-}
-
-_csng_repo_ref() {
-	local root="${1:-}" url="${2:-}" ref=""
-	if [[ -n "$root" && -d "$root" ]] && command -v git > /dev/null 2>&1; then
-		ref="$(git -C "$root" describe --tags --always --dirty 2>/dev/null)" || ref=""
-	fi
-	if [[ -z "$ref" && -n "$url" ]]; then
-		ref="${url%/}"
-		ref="${ref##*/}"
-	fi
-	printf '%s\n' "$ref"
-}
-
-_cs_engine_ref_line() {
-	local ref
-	ref="$(_csng_repo_ref "${CSNG_CORE_ROOT:-}" "${CSNG_CORE_URL:-}")"
-	[[ -n "$ref" ]] && printf 'Engine ref: %s\n' "$ref"
-}
-
-_cs_scripts_ref_line() {
-	local ref
-	ref="$(_csng_repo_ref "${CSNG_SCRIPTS_ROOT:-}" "${CSNG_SCRIPTS_URL:-}")"
-	[[ -n "$ref" ]] && printf 'Scripts ref: %s\n' "$ref"
+	printf '%b\n' "$message"
 }
 
 header_info() {
@@ -148,4 +99,332 @@ header_info() {
 		[[ -n "$description" ]] && printf '%s\n' "$description"
 		return 0
 	fi
+}
+
+_cs_host_arch() {
+	local arch="${INCUS_SERVER_ARCH:-}"
+	[[ -n "$arch" ]] || arch="$(dpkg --print-architecture 2>/dev/null)" || arch="$(uname -m)"
+	case "$arch" in
+		x86_64) arch=amd64 ;;
+		aarch64) arch=arm64 ;;
+	esac
+	printf '%s' "$arch"
+}
+
+_cs_clear() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]] && return 0
+	[[ -t 1 && "${TERM:-dumb}" != dumb ]] || return 0
+	clear 2>/dev/null || printf '\033[H\033[2J\033[3J'
+}
+
+_cs_stdin_source() {
+	if : 2>/dev/null </dev/tty; then
+		printf '/dev/tty'
+	elif [[ -t 0 || "${CS_STDIN_OK:-0}" == 1 ]]; then
+		printf '/dev/stdin'
+	else
+		return 1
+	fi
+}
+
+is_unattended() {
+	local current_mode="${MODE:-${mode:-}}"
+	case "${current_mode,,}" in
+		default | 1 | mydefaults | userdefaults | 3 | appdefaults | 4) return 0 ;;
+		advanced | 2)
+			command -v pveversion >/dev/null 2>&1 || return 0
+			return 1
+			;;
+	esac
+	[[ "${PHS_SILENT:-0}" == 1 ]] && return 0
+	[[ "${var_unattended:-}" =~ ^(yes|true|1)$ ]] && return 0
+	[[ "${UNATTENDED:-}" =~ ^(yes|true|1)$ ]] && return 0
+	[[ ! -t 0 ]]
+}
+
+prompt_confirm() {
+	local message="${1:-Confirm?}" default="${2:-n}" timeout="${3:-60}"
+	local response prompt_source hint
+	default="${default,,}"
+	[[ "$default" == y ]] || default=n
+	[[ "$default" == y ]] && hint='[Y/n]' || hint='[y/N]'
+
+	if is_unattended; then
+		[[ "$default" == y ]]
+		return
+	fi
+	if ! prompt_source="$(_cs_stdin_source)"; then
+		[[ "$default" == y ]]
+		return
+	fi
+
+	printf '%b' "${YW}${message} ${hint} (auto-${default} in ${timeout}s): ${CL}"
+	if ! read -r -t "$timeout" response < "$prompt_source"; then
+		printf '\n'
+		[[ "$default" == y ]]
+		return
+	fi
+	case "${response,,}" in
+		y | yes) return 0 ;;
+		n | no) return 1 ;;
+		'') [[ "$default" == y ]] ;;
+		*)
+			msg_warn "Unrecognized response; using default '${default}'."
+			[[ "$default" == y ]]
+			;;
+	esac
+}
+
+shell_check() {
+	if [[ "$(ps -p "$$" -o comm=)" != bash ]]; then
+		_cs_clear
+		msg_error "Run this script with Bash."
+		printf '\nExiting...\n'
+		exit 103
+	fi
+}
+
+root_check() {
+	if [[ "$(id -u)" -ne 0 || "$(ps -o comm= -p "$PPID" 2>/dev/null)" == sudo ]]; then
+		_cs_clear
+		msg_error "Please run this script as root."
+		printf '\nExiting...\n'
+		exit 104
+	fi
+}
+
+on_pve_host() {
+	command -v pveversion >/dev/null 2>&1
+}
+
+require_pve_host() {
+	if ! on_pve_host; then
+		msg_error "${APP:-This script} must be run on a Proxmox VE host."
+		msg_error "Proxmox tools (pct, pveam, pvesm, pvesh, qm) are unavailable."
+		exit 232
+	fi
+	pve_check
+}
+
+confirm_not_pve_host() {
+	on_pve_host || return 0
+	msg_error "Running on the Proxmox VE host is not recommended."
+	msg_error "${APP:-This script} is intended to run inside an LXC container."
+	local answer
+	printf '%s' "${TAB:-  }Continue anyway? (y/N): "
+	read -r answer </dev/tty || answer=""
+	if [[ ! "${answer,,}" =~ ^(y|yes)$ ]]; then
+		msg_warn "Aborted. Run this inside an LXC container."
+		exit 0
+	fi
+	msg_warn "Proceeding on the Proxmox VE host at your own risk."
+}
+
+require_debian_like() {
+	if is_alpine || ! command -v apt-get >/dev/null 2>&1; then
+		msg_error "${APP:-This script} requires a Debian or Ubuntu based system."
+		exit 238
+	fi
+}
+
+_pve_version() {
+	if [[ "${PVEVERSION:-}" =~ ^[0-9]+([.][0-9]+)? ]]; then
+		printf '%s' "$PVEVERSION"
+		return 0
+	fi
+	local raw
+	if declare -F csng_pve_version >/dev/null 2>&1; then
+		raw="$(csng_pve_version 2>/dev/null)" || return 1
+	else
+		raw="$(pveversion 2>/dev/null)" || return 1
+	fi
+	awk -F'/' '{print $2}' <<< "$raw" | awk -F'-' '{print $1}'
+}
+
+pve_check() {
+	local version
+	if ! on_pve_host; then
+		msg_error "${APP:-This script} must be run on a Proxmox VE host."
+		exit 232
+	fi
+	pmxcfs_check
+	version="$(_pve_version)" || {
+		msg_error "Could not determine the Proxmox VE version."
+		exit 1
+	}
+	if [[ "$version" =~ ^8\.([0-9]+)(\.|$) ]] && ((10#${BASH_REMATCH[1]} <= 9)); then
+		return 0
+	fi
+	if [[ "$version" =~ ^9\.([0-9]+)(\.|$) ]] && ((10#${BASH_REMATCH[1]} <= 3)); then
+		return 0
+	fi
+	msg_error "Unsupported Proxmox VE version: ${version:-unknown}."
+	msg_error "Supported versions are Proxmox VE 8.0-8.9 and 9.0-9.3."
+	exit 1
+}
+
+pmxcfs_check() {
+	if ! mountpoint -q /etc/pve 2>/dev/null; then
+		msg_error "The Proxmox cluster filesystem is not mounted at /etc/pve."
+		if [[ "${PHS_SILENT:-0}" != 1 && -t 0 ]] && command -v whiptail >/dev/null 2>&1 &&
+			whiptail --backtitle "Proxmox VE Helper Scripts" --title "/etc/pve not available" --yesno \
+				"Nothing can be created until the Proxmox cluster filesystem is mounted. Restart pve-cluster now?" 12 72; then
+			if systemctl restart pve-cluster 2>/dev/null && sleep 2 && mountpoint -q /etc/pve 2>/dev/null; then
+				msg_ok "Restarted pve-cluster; /etc/pve is available."
+			fi
+		fi
+		if ! mountpoint -q /etc/pve 2>/dev/null; then
+			msg_error "Restore /etc/pve with 'systemctl restart pve-cluster', then retry."
+			exit 228
+		fi
+	fi
+	if [[ ! -r /etc/pve/storage.cfg ]]; then
+		msg_error "/etc/pve/storage.cfg is missing or unreadable."
+		exit 228
+	fi
+	if [[ -f /etc/pve/corosync.conf ]] &&
+		! pvecm status 2>/dev/null | grep -qE '^Quorate:[[:space:]]+Yes'; then
+		msg_error "This cluster node has no quorum; /etc/pve is read-only."
+		exit 210
+	fi
+}
+
+arch_check() {
+	local arch
+	arch="$(_cs_host_arch)"
+	case "$arch" in
+		amd64) ;;
+		arm64)
+			case "${var_arm64:-unknown}" in
+				yes) return 0 ;;
+				no)
+					msg_error "This script does not support arm64."
+					exit 106
+					;;
+				*)
+					msg_warn "This script has not been verified on arm64."
+					msg_info "Set var_arm64=yes to proceed without an interactive confirmation."
+					if is_unattended; then
+						msg_error "Cannot prompt in unattended mode; refusing to guess on arm64."
+						exit 106
+					fi
+					local input_source answer
+					input_source="$(_cs_stdin_source)" || {
+						msg_error "No terminal is available to confirm arm64 support."
+						exit 106
+					}
+					read -r -p "${TAB}Continue anyway? (y/N): " answer < "$input_source" || answer=""
+					[[ "${answer,,}" =~ ^(y|yes)$ ]] || {
+						msg_error "Aborted on arm64."
+						exit 106
+					}
+					msg_ok "Continuing on arm64."
+					;;
+			esac
+			;;
+		*)
+			msg_error "This script requires amd64 or arm64 (detected: ${arch:-unknown})."
+			exit 106
+			;;
+	esac
+}
+
+ssh_check() {
+	local client_ip host_ip client_subnet host_subnet
+	client_ip="$(awk '{print $1}' <<< "${SSH_CLIENT:-}")"
+	[[ -n "$client_ip" ]] || return 0
+	host_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+	[[ "$client_ip" == 127.0.0.1 || "$client_ip" == ::1 || "$client_ip" == "$host_ip" ]] && return 0
+	host_subnet="${host_ip%.*}"
+	client_subnet="${client_ip%.*}"
+	[[ "$host_subnet" == "$client_subnet" ]] && return 0
+	msg_warn "Running via external SSH (client: ${client_ip})."
+	msg_warn "For better stability, consider using the Proxmox Shell."
+}
+
+ensure_whiptail() {
+	command -v whiptail >/dev/null 2>&1 && return 0
+	msg_info "Installing whiptail."
+	apt_update_safe
+	$STD apt-get install -y whiptail || {
+		msg_error "Failed to install whiptail."
+		exit 100
+	}
+	msg_ok "Installed whiptail."
+}
+
+_cs_bounded() {
+	local ticks out pid rc=0
+	[[ "${1:-}" =~ ^[1-9][0-9]*$ ]] || return 2
+	ticks=$(($1 * 20))
+	shift
+	out="$(mktemp)" || {
+		"$@" 2>/dev/null
+		return $?
+	}
+	"$@" >"$out" 2>/dev/null &
+	pid=$!
+	while kill -0 "$pid" 2>/dev/null; do
+		if ((ticks-- <= 0)); then
+			disown "$pid" 2>/dev/null || true
+			kill -9 "$pid" 2>/dev/null || true
+			rm -f -- "$out"
+			return 124
+		fi
+		sleep 0.05
+	done
+	wait "$pid" || rc=$?
+	cat -- "$out"
+	rm -f -- "$out"
+	return "$rc"
+}
+
+_pveam_available() {
+	if declare -F _csng_probe_read >/dev/null 2>&1; then
+		_csng_probe_read pveam || _cs_bounded 30 pveam available -section system
+	else
+		_cs_bounded 30 pveam available -section system
+	fi
+}
+
+_pveam_update() {
+	if declare -F _csng_probe_drop >/dev/null 2>&1; then
+		_csng_probe_drop pveam || return 1
+	elif declare -F _cs_probe_drop >/dev/null 2>&1; then
+		_cs_probe_drop pveam || return 1
+	fi
+	_cs_bounded 30 pveam update >/dev/null
+}
+
+apt_update_safe() {
+	local logfile rc=0 attempt from
+	logfile="$(get_active_logfile)" || return 1
+	for attempt in 1 2 3; do
+		from=1
+		if [[ -f "$logfile" ]]; then
+			from=$(($(wc -l <"$logfile" 2>/dev/null || echo 0) + 1))
+		fi
+		rc=0
+		apt-get update >>"$logfile" 2>&1 || rc=$?
+		if [[ "${VERBOSE:-no}" == "yes" ]]; then
+			tail -n "+${from}" "$logfile" 2>/dev/null
+		fi
+		((rc == 0)) && return 0
+		((attempt < 3)) && sleep $((attempt * 5))
+	done
+
+	msg_warn "apt-get update exited with code ${rc} after 3 attempts; some repositories may have failed."
+	if tail -n "+${from}" "$logfile" 2>/dev/null |
+		grep -qiE '401[[:space:]]*Unauthorized|403[[:space:]]*Forbidden|enterprise\.proxmox\.com'; then
+		msg_info "Hint: The Proxmox enterprise repository returned an authentication error. If you have no subscription, disable that repository and use the no-subscription repository."
+	fi
+	msg_warn "Continuing despite the partial update failure; packages may still be installable."
+	return 0
+}
+
+arm64_notice() {
+	[[ "$(_cs_host_arch)" == arm64 ]] || return 0
+	whiptail --backtitle "Proxmox VE Helper Scripts" \
+		--title "ARM64 SUPPORT" --ok-button "Continue" \
+		--msgbox "ARM64 support is in active development. Some scripts, packages, or application releases may not be fully tested." 10 68
 }
