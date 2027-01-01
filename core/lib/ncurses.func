@@ -10,6 +10,47 @@ _CSNG_NCURSES_LOADED=1
 : "${CSNG_NCURSES_MIN_WIDTH:=100}"
 : "${CSNG_NCURSES_MIN_HEIGHT:=40}"
 
+declare -ga _CSNG_NCURSES_DEFERRED_OUTPUT_TYPES=()
+declare -ga _CSNG_NCURSES_DEFERRED_OUTPUT_VALUES=()
+
+ncurses_defer_dialog_output() {
+	[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true &&
+		"${_CSNG_NCURSES_DIALOG_SESSION:-false}" == true ]] || return 1
+	_CSNG_NCURSES_DEFERRED_OUTPUT_TYPES+=("${1:?output type required}")
+	_CSNG_NCURSES_DEFERRED_OUTPUT_VALUES+=("${2-}")
+}
+
+ncurses_flush_deferred_output() {
+	local index output_type output_value
+	for index in "${!_CSNG_NCURSES_DEFERRED_OUTPUT_TYPES[@]}"; do
+		output_type="${_CSNG_NCURSES_DEFERRED_OUTPUT_TYPES[index]}"
+		output_value="${_CSNG_NCURSES_DEFERRED_OUTPUT_VALUES[index]}"
+		case "$output_type" in
+			text) printf '%b\n' "$output_value" ;;
+			info)
+				if declare -F _msg_info_render > /dev/null 2>&1; then
+					_msg_info_render "$output_value" true
+				else
+					printf '%s\n' "$output_value"
+				fi
+				;;
+			ok)
+				if declare -F msg_ok > /dev/null 2>&1; then
+					msg_ok "$output_value"
+				else
+					printf '%s\n' "$output_value"
+				fi
+				;;
+			*)
+				printf 'Unknown deferred ncurses output type: %s\n' "$output_type" >&2
+				return 2
+				;;
+		esac
+	done
+	_CSNG_NCURSES_DEFERRED_OUTPUT_TYPES=()
+	_CSNG_NCURSES_DEFERRED_OUTPUT_VALUES=()
+}
+
 _ncurses_wait_for_marker() {
 	local marker="$1" expected="${2:-present}" attempts=0
 	while ((attempts < 500)); do
@@ -133,6 +174,8 @@ ncurses_dialog_session() {
 		printf 'Unable to resume ncurses display after dialog session\n' > /dev/tty
 		return 1
 	fi
+	_CSNG_NCURSES_DIALOG_SESSION=false
+	ncurses_flush_deferred_output || return $?
 	return "$rc"
 }
 
@@ -256,7 +299,7 @@ ncurses_main_content_width() {
 	size="$(stty size < /dev/tty 2>/dev/null)" || return 1
 	read -r rows cols <<< "$size"
 	[[ "$cols" =~ ^[0-9]+$ ]] || return 1
-	printf '%d\n' "$(( (10#$cols * 3) / 4 - 3 ))"
+	printf '%d\n' "$(( (10#$cols * 3) / 5 - 3 ))"
 }
 
 ncurses_init() {
@@ -297,6 +340,12 @@ import select
 import signal
 import textwrap
 import unicodedata
+
+ANSI_ESCAPE_RE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[ -/]*[0-~])"
+    r"|\x9b[0-?]*[ -/]*[@-~]|\x9d[^\x07]*(?:\x07|\x9c)"
+    r"|\\(?:[0-7]{3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|e)\[[0-?]*[ -/]*[@-~]"
+)
 
 def renderer(screen):
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(0)))
@@ -691,7 +740,9 @@ def renderer(screen):
                             raw_label, separator, raw_value = argument.partition(b"\x1f")
                             label = raw_label.decode("utf-8", errors="replace") if separator else key
                             value = raw_value.decode("utf-8", errors="replace") if separator else argument.decode("utf-8", errors="replace")
-                            label = re.sub(r"\x1b\[[0-9;]*m", "", label)
+                            key = ANSI_ESCAPE_RE.sub("", key)
+                            label = ANSI_ESCAPE_RE.sub("", label)
+                            value = ANSI_ESCAPE_RE.sub("", value)
                             label = label.replace("\t", " ").splitlines()[0].split(":", 1)[0].strip() or key
                             if value:
                                 sidebar_values[key] = (label, value)
@@ -774,7 +825,7 @@ def renderer(screen):
         screen.bkgd(" ", base_attr)
         screen.erase()
         usable_bottom = rows - 3  # Keep the progress row and shell-prompt row free.
-        left_width = max(1, (cols * 3) // 4)
+        left_width = max(1, (cols * 3) // 5)
         right_width = cols - left_width
 
         description_lines = []

@@ -56,3 +56,467 @@ csng_pve_template_catalog() {
 csng_pve_nextid() {
 	_csng_probe_read nextid || pvesh get /cluster/nextid
 }
+
+_csng_pve_config_value() {
+	local file="${1:?config file required}" key="${2:?config key required}"
+	awk -F: -v key="$key" '
+		$1 == key {
+			sub(/^[^:]*:[[:space:]]*/, "")
+			sub(/[[:space:]]*$/, "")
+			print
+			exit
+		}
+	' "$file"
+}
+
+_csng_find_update_container() {
+	local config_root="${_CSNG_PVE_CONFIG_ROOT:-/etc/pve}"
+	local file id host tags template selected=""
+	local -a config_files=(
+		"$config_root"/lxc/*.conf
+		"$config_root"/nodes/*/lxc/*.conf
+	)
+	for file in "${config_files[@]}"; do
+		[[ -f "$file" ]] || continue
+		id="${file##*/}"
+		id="${id%.conf}"
+		[[ "$id" =~ ^[0-9]+$ ]] || continue
+		[[ -z "${var_ctid:-}" || "$id" == "$var_ctid" ]] || continue
+		host="$(_csng_pve_config_value "$file" hostname)"
+		[[ "$host" == "${NSAPP:-}" ]] || continue
+		tags="$(_csng_pve_config_value "$file" tags)"
+		tags="${tags//,/;}"
+		[[ ";$tags;" == *";template;"* ]] || continue
+		template="$(_csng_pve_config_value "$file" template)"
+		[[ "$template" != 1 ]] || continue
+		if [[ -z "$selected" ]] || ((10#$id < 10#$selected)); then
+			selected="$id"
+		fi
+	done
+	[[ -n "$selected" ]] || return 1
+	printf '%s\n' "$selected"
+}
+
+_csng_add_container_tag() {
+	local tag="${1:?container tag required}"
+	local current="${var_tags:-}"
+	local normalized=";${current//,/;};"
+	[[ "$normalized" == *";${tag};"* ]] && return 0
+	var_tags="${current:+${current};}${tag}"
+}
+
+prepare_container() {
+	local method="${var_method:-normal}" existing
+	[[ "${_CSNG_CONTAINER_PREPARED_METHOD:-}" == "$method" ]] && return 0
+	var_method="$method"
+	var_update=0
+	case "$method" in
+		normal) ;;
+		template)
+			_csng_add_container_tag template
+			;;
+		clone)
+			var_linked_clone="${var_linked_clone:-0}"
+			var_linked_clone_source="${var_linked_clone_source:-}"
+			_csng_add_container_tag template
+			;;
+		update)
+			if existing="$(_csng_find_update_container)"; then
+				var_ctid="$existing"
+				CT_ID="$existing"
+				var_update=1
+			else
+				msg_warn "No prepared template container found for ${NSAPP:-this script}; using a template build."
+				var_method=template
+				_csng_add_container_tag template
+			fi
+			;;
+		*)
+			msg_error "Unsupported container method: $method"
+			return 2
+			;;
+	esac
+	_CSNG_CONTAINER_PREPARED_METHOD="$var_method"
+}
+
+reserve_ctid() {
+	local method="${var_method:-normal}" requested="" lock_dir
+	local candidate_fd="" previous_fd="${CSNG_CTID_LOCK_FD:-}"
+	local previous_id="${CSNG_CTID_LOCKED_ID:-${var_ctid:-}}"
+	local starting_id="" attempt=0 max_attempts=1000
+	if [[ "${var_update:-0}" == 1 ]]; then
+		requested="${var_ctid:-}"
+	elif [[ -n "$previous_id" && "${CT_ID:-}" =~ ^[0-9]+$ && "$CT_ID" != "$previous_id" ]]; then
+		requested="$CT_ID"
+	elif [[ -n "${var_ctid:-}" ]]; then
+		requested="$var_ctid"
+	elif [[ -n "${CT_ID:-}" ]]; then
+		requested="$CT_ID"
+	else
+		case "$method" in
+			template) requested="${var_template_ctid_start:-800}" ;;
+			clone) requested="${var_clone_ctid_start:-900}" ;;
+			*) requested="${NEXTID:-}" ;;
+		esac
+	fi
+	if [[ ! "$requested" =~ ^[0-9]+$ ]]; then
+		msg_error "Could not reserve a container ID: '${requested:-unset}' is not numeric."
+		return 1
+	fi
+	requested=$((10#$requested))
+	if [[ "${var_update:-0}" == 1 ]]; then
+		((requested >= 100)) || {
+			msg_error "Existing update container ID must be at least 100."
+			return 1
+		}
+	elif ((requested < 100)); then
+		msg_warn "Container IDs below 100 are not valid on Proxmox; using 100."
+		requested=100
+	fi
+	starting_id="$requested"
+	if [[ "$previous_id" == "$requested" && "$previous_fd" =~ ^[0-9]+$ ]]; then
+		CSNG_CTID_LOCKED_ID="$requested"
+		var_ctid="$requested"
+		CT_ID="$requested"
+		return 0
+	fi
+
+	lock_dir="${_CSNG_CTID_LOCK_DIR:-/run/lock}"
+	mkdir -p -- "$lock_dir" || {
+		msg_error "Could not create CTID lock directory: $lock_dir"
+		return 1
+	}
+	command -v flock >/dev/null 2>&1 || {
+		msg_error "flock is required to reserve a container ID."
+		return 127
+	}
+	while ((attempt < max_attempts)); do
+		local candidate_id="$requested"
+		exec {candidate_fd}> "$lock_dir/csng-ctid-${candidate_id}.lock" || {
+			msg_error "Could not open CTID lock for ${candidate_id}."
+			return 1
+		}
+		if flock -n "$candidate_fd" &&
+			{ [[ "${var_update:-0}" == 1 ]] || validate_container_id "$candidate_id"; }; then
+			CSNG_CTID_LOCK_FD="$candidate_fd"
+			CSNG_CTID_LOCKED_ID="$candidate_id"
+			var_ctid="$candidate_id"
+			CT_ID="$candidate_id"
+			if [[ -n "$previous_fd" && "$previous_fd" =~ ^[0-9]+$ ]]; then
+				flock -u "$previous_fd" 2>/dev/null || true
+				exec {previous_fd}>&-
+			fi
+			if ((candidate_id != starting_id)); then
+				msg_warn "Container ID ${starting_id} became unavailable; using ${candidate_id}."
+			fi
+			return 0
+		fi
+		flock -u "$candidate_fd" 2>/dev/null || true
+		exec {candidate_fd}>&-
+		if [[ "${var_update:-0}" == 1 ]]; then
+			msg_error "Could not lock update container ${candidate_id}."
+			return 1
+		fi
+		requested=$((candidate_id + 1))
+		attempt=$((attempt + 1))
+	done
+	msg_error "Could not reserve a free container ID after ${max_attempts} attempts."
+	return 1
+}
+
+release_ctid_reservation() {
+	local fd="${CSNG_CTID_LOCK_FD:-}"
+	[[ "$fd" =~ ^[0-9]+$ ]] || return 0
+	flock -u "$fd" 2>/dev/null || true
+	exec {CSNG_CTID_LOCK_FD}>&-
+	unset CSNG_CTID_LOCK_FD CSNG_CTID_LOCKED_ID
+}
+
+check_storage_support() {
+	local content="${1:?storage content required}"
+	csng_pve_storage_status "$content" 2>/dev/null |
+		awk 'NR > 1 && NF {found = 1} END {exit !found}'
+}
+
+_storage_content_of() {
+	awk -v storage="$1" '
+		/^[a-z]+:/ { selected = ($2 == storage); next }
+		selected && $1 == "content" { print $2; exit }
+	' /etc/pve/storage.cfg 2>/dev/null
+}
+
+_offer_storage_content() {
+	local content="${1:?storage content required}" label types id type current choice
+	local -a menu=()
+	case "$content" in
+		vztmpl)
+			label="container templates"
+			types=" dir nfs cifs btrfs cephfs glusterfs "
+			;;
+		rootdir)
+			label="container disks"
+			types=" dir nfs cifs btrfs lvm lvmthin zfspool rbd "
+			;;
+		*) return 1 ;;
+	esac
+
+	msg_error "No storage is enabled for ${label} (content '${content}')."
+	while read -r id type; do
+		[[ "$types" == *" $type "* ]] &&
+			menu+=("$id" "${type}, holds: $(_storage_content_of "$id")")
+	done < <(csng_pve_storage_status | awk 'NR > 1 && $3 == "active" {print $1, $2}')
+
+	if ((${#menu[@]} == 0)); then
+		msg_custom "🔧" "${YW}" "Add a compatible storage and enable content '${content}'."
+		return 1
+	fi
+	if is_unattended || ! command -v whiptail >/dev/null 2>&1; then
+		current="$(_storage_content_of "${menu[0]}")"
+		msg_custom "🔧" "${YW}" "Enable it with: pvesm set ${menu[0]} --content ${current:+${current},}${content}"
+		return 1
+	fi
+
+	choice="$(whiptail --backtitle "Proxmox VE Helper Scripts" \
+		--title "No storage for ${label}" --menu \
+		"\nNo storage is enabled for ${label} ('${content}').\n\nEnable it on one of these, keeping its existing content?" \
+		18 78 6 "${menu[@]}" 3>&1 1>&2 2>&3)" || return 1
+	current="$(_storage_content_of "$choice")"
+	[[ "$current" == none ]] && current=""
+	if pvesm set "$choice" --content "${current:+${current},}${content}" >/dev/null 2>&1 &&
+		_csng_probe_drop "storage_${content}" storage &&
+		check_storage_support "$content"; then
+		msg_ok "Enabled ${label} on storage '${choice}'."
+		return 0
+	fi
+	msg_error "Could not enable '${content}' on storage '${choice}'."
+	return 1
+}
+
+storage_content_check() {
+	check_storage_support vztmpl || _offer_storage_content vztmpl || exit 120
+	check_storage_support rootdir || _offer_storage_content rootdir || exit 119
+}
+
+_pvesm_status() {
+	local content="${1:-}"
+	if declare -F csng_pve_storage_status >/dev/null 2>&1; then
+		case "$content" in
+			"" | rootdir | vztmpl | images | iso) csng_pve_storage_status "$content" ;;
+			*) pvesm status -content "$content" ;;
+		esac
+	elif [[ -n "$content" ]]; then
+		pvesm status -content "$content"
+	else
+		pvesm status
+	fi
+}
+
+select_storage() {
+	local class="${1:-}" content content_label tag type status total used free
+	local display used_fmt free_fmt info selected width=0 i
+	local -A storage_map=()
+	local -a menu=()
+	case "$class" in
+		container) content=rootdir; content_label=Container ;;
+		template) content=vztmpl; content_label="Container template" ;;
+		iso) content=iso; content_label="ISO image" ;;
+		images) content=images; content_label="VM disk image" ;;
+		backup) content=backup; content_label=Backup ;;
+		snippets) content=snippets; content_label=Snippets ;;
+		*)
+			msg_error "Invalid storage class '${class}'."
+			return 1
+			;;
+	esac
+
+	while read -r tag type status total used free _; do
+		[[ -n "$tag" && -n "$type" && "$status" == active ]] || continue
+		display="${tag} (${type})"
+		used_fmt="$(numfmt --to=iec --from-unit=1024 --format %.1f "$used" 2>/dev/null || printf '%s' "$used")"
+		free_fmt="$(numfmt --to=iec --from-unit=1024 --format %.1f "$free" 2>/dev/null || printf '%s' "$free")"
+		info="Free: ${free_fmt}B  Used: ${used_fmt}B"
+		storage_map["$display"]="$tag"
+		menu+=("$display" "$info" OFF)
+		((${#display} > width)) && width=${#display}
+	done < <(_pvesm_status "$content" | awk 'NR > 1')
+
+	if ((${#menu[@]} == 0)); then
+		msg_error "No active storage found for content type '${content}'."
+		return 2
+	fi
+	if ((${#menu[@]} == 3)); then
+		STORAGE_RESULT="${storage_map[${menu[0]}]}"
+		STORAGE_INFO="${menu[1]}"
+		return 0
+	fi
+	if ! command -v whiptail >/dev/null 2>&1; then
+		msg_error "whiptail is required to choose between multiple storage pools."
+		return 127
+	fi
+
+	while true; do
+		selected="$(whiptail --backtitle "Proxmox VE Helper Scripts" \
+			--title "Storage Pools" \
+			--radiolist "Which storage pool for ${content_label,,}?\n(Spacebar to select)" \
+			16 "$((width + 42))" 6 "${menu[@]}" 3>&1 1>&2 2>&3)" || {
+			exit_script
+		}
+		selected="$(sed 's/[[:space:]]*$//' <<<"$selected")"
+		if [[ -z "$selected" || -z "${storage_map[$selected]+_}" ]]; then
+			whiptail --msgbox "No valid storage selected. Please try again." 8 58
+			continue
+		fi
+		STORAGE_RESULT="${storage_map[$selected]}"
+		for ((i = 0; i < ${#menu[@]}; i += 3)); do
+			if [[ "${menu[i]}" == "$selected" ]]; then
+				STORAGE_INFO="${menu[i + 1]}"
+				break
+			fi
+		done
+		if [[ "$class" == container && -n "${DISK_SIZE:-}" ]]; then
+			validate_storage_space "$STORAGE_RESULT" "$DISK_SIZE" yes
+			check_storage_health "$STORAGE_RESULT" "$DISK_SIZE"
+		fi
+		return 0
+	done
+}
+
+validate_storage_space() {
+	local storage="${1:-}" required_gb="${2:-8}" show_dialog="${3:-no}"
+	local storage_line status storage_type storage_free required_kb free_fmt
+	[[ "$required_gb" =~ ^[0-9]+$ ]] || return 2
+	storage_line="$(_pvesm_status 2>/dev/null | awk -v id="$storage" '$1 == id {print; exit}')"
+	if [[ -z "$storage_line" ]]; then
+		[[ "$show_dialog" == yes ]] &&
+			whiptail --msgbox "Storage '${storage}' was not found or is unavailable." 8 60
+		return 2
+	fi
+	status="$(awk '{print $3}' <<<"$storage_line")"
+	if [[ "$status" != active ]]; then
+		[[ "$show_dialog" == yes ]] &&
+			whiptail --msgbox "Storage '${storage}' is disabled or unavailable. Enable it before continuing." 9 64
+		return 2
+	fi
+	storage_type="$(awk '{print $2}' <<<"$storage_line")"
+	storage_free="$(awk '{print $6}' <<<"$storage_line")"
+	[[ "$storage_free" =~ ^[0-9]+$ && "$storage_free" != 0 ]] || return 0
+	required_kb=$((required_gb * 1024 * 1024))
+	free_fmt="$(numfmt --to=iec --from-unit=1024 --suffix=B --format %.1f "$storage_free" 2>/dev/null || printf '%s KB' "$storage_free")"
+	if ((storage_free < required_kb)); then
+		if [[ "$show_dialog" == yes ]]; then
+			whiptail --msgbox "Storage '${storage}' (${storage_type}) may not have enough space.\n\nRequired: ${required_gb} GB\nAvailable: ${free_fmt}\n\nYou can continue, but creation might fail." 12 70
+		fi
+		return 1
+	fi
+	return 0
+}
+
+check_storage_health() {
+	local storage="${1:-}" required_gb="${2:-8}" line total_kb free_kb used_pct free_fmt storage_type
+	[[ -n "$storage" ]] || return 0
+	line="$(_pvesm_status 2>/dev/null | awk -v id="$storage" '$1 == id {print; exit}')"
+	[[ -n "$line" ]] || return 0
+	storage_type="$(awk '{print $2}' <<<"$line")"
+	total_kb="$(awk '{print $4}' <<<"$line")"
+	free_kb="$(awk '{print $6}' <<<"$line")"
+	[[ "$total_kb" =~ ^[0-9]+$ && "$free_kb" =~ ^[0-9]+$ && "$total_kb" -gt 0 ]] || return 0
+	used_pct=$(((total_kb - free_kb) * 100 / total_kb))
+	free_fmt="$(numfmt --to=iec --from-unit=1024 --suffix=B --format %.1f "$free_kb" 2>/dev/null || printf '%s KB' "$free_kb")"
+	if ((used_pct >= 95)); then
+		msg_warn "Storage '${storage}' (${storage_type}) is ${used_pct}% full (${free_fmt} free)."
+		if ! is_unattended && command -v whiptail >/dev/null 2>&1 && [[ -t 0 ]]; then
+			whiptail --backtitle "Proxmox VE Helper Scripts" --title "Storage almost full" \
+				--yesno "Storage '${storage}' is ${used_pct}% full.\n\nType: ${storage_type}\nAvailable: ${free_fmt}\nRequired for container: ${required_gb} GB\n\nContinue anyway?" 14 70 || exit 214
+		elif ((used_pct >= 98)); then
+			msg_error "Storage '${storage}' is ${used_pct}% full; refusing unattended installation."
+			exit 214
+		fi
+	elif ((used_pct >= 85)); then
+		msg_warn "Storage '${storage}' (${storage_type}) is ${used_pct}% full (${free_fmt} free)."
+	fi
+}
+
+_lxc_catalog_variants() {
+	case "${1,,}" in
+		gentoo) printf 'openrc systemd' ;;
+		*) printf 'default' ;;
+	esac
+}
+
+_lxc_catalog_fetch() {
+	command -v jq >/dev/null 2>&1 || {
+		apt_update_safe
+		$STD apt-get install -y jq || {
+			msg_error "Could not install jq, which is required to inspect the Linux Containers image catalog."
+			return 1
+		}
+	}
+	curl -fsSL --max-time 30 -o "${1:?catalog index path required}" \
+		https://images.linuxcontainers.org/streams/v1/images.json
+}
+
+_lxc_catalog_default_release() {
+	local os="${1,,}" arch="$2" variant="$3" index="$4"
+	case "$os" in
+		debian) printf '%s' "${DEBIAN_DEFAULT_CODENAME:-}"; return ;;
+		ubuntu) printf '%s' "${UBUNTU_DEFAULT_CODENAME:-}"; return ;;
+		alpine) printf '%s' "${ALPINE_DEFAULT_VERSION:-}"; return ;;
+	esac
+	jq -r --arg os "$os" --arg arch "$arch" --arg variant "$variant" '
+		[.products[] | select(.arch == $arch and .variant == $variant)
+		 | select((.os | ascii_downcase) == $os) | .release] | unique
+		| if length == 1 then .[0] else empty end
+	' "$index" 2>/dev/null
+}
+
+_lxc_catalog_release_alias() {
+	case "${1,,}:${2}" in
+		archlinux:base) printf current ;;
+		devuan:5 | devuan:5.0) printf daedalus ;;
+		*) printf '%s' "$2" ;;
+	esac
+}
+
+_lxc_catalog_suffixed_release() {
+	jq -r --arg os "${1,,}" --arg ver "$2" --arg arch "$3" --arg variant "$4" '
+		[.products[] | select(.arch == $arch and .variant == $variant)
+		 | select((.os | ascii_downcase) == $os)
+		 | select(.release | startswith($ver + "-")) | .release] | unique | last // empty
+	' "$5" 2>/dev/null
+}
+
+_lxc_catalog_path() {
+	local os="${1,,}" ver="$2" arch="$3" index="${4:?catalog index path required}"
+	local variant want path
+	for variant in $(_lxc_catalog_variants "$os"); do
+		want="$(_lxc_catalog_release_alias "$os" "$ver")"
+		[[ -n "$want" ]] || want="$(_lxc_catalog_default_release "$os" "$arch" "$variant" "$index")"
+		[[ -n "$want" ]] || continue
+		path="$(jq -r --arg os "$os" --arg ver "$want" --arg arch "$arch" --arg variant "$variant" '
+			.products | to_entries[]
+			| select(.value.arch == $arch and .value.variant == $variant)
+			| select((.value.os | ascii_downcase) == $os)
+			| select(.value.release == $ver or ((.value.aliases // "") | split(",") | index($os + "/" + $ver)))
+			| .value.versions | to_entries | sort_by(.key) | last | .value.items
+			| (.["root.tar.xz"].path // .["root.squashfs"].path // empty)
+		' "$index" 2>/dev/null | head -1)"
+		if [[ -n "$path" ]]; then
+			printf '%s' "$path"
+			return 0
+		fi
+		want="$(_lxc_catalog_suffixed_release "$os" "$want" "$arch" "$variant" "$index")"
+		[[ -n "$want" ]] || continue
+		path="$(jq -r --arg os "$os" --arg ver "$want" --arg arch "$arch" --arg variant "$variant" '
+			.products | to_entries[]
+			| select(.value.arch == $arch and .value.variant == $variant)
+			| select((.value.os | ascii_downcase) == $os and .value.release == $ver)
+			| .value.versions | to_entries | sort_by(.key) | last | .value.items
+			| (.["root.tar.xz"].path // .["root.squashfs"].path // empty)
+		' "$index" 2>/dev/null | head -1)"
+		[[ -n "$path" ]] && {
+			printf '%s' "$path"
+			return 0
+		}
+	done
+	return 1
+}

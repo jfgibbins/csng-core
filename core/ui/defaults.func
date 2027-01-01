@@ -868,7 +868,7 @@ EOF
 	METHOD="mydefaults-global"
 	base_settings "$VERBOSE"
 	# header_info
-	echo -e "${DEFAULT}${BOLD}${BL}Using User Defaults (default.vars) on node $PVEHOST_NAME${CL}"
+	_csng_emit_or_defer "${DEFAULT}${BOLD}${BL}Using User Defaults (default.vars) on node $PVEHOST_NAME${CL}"
 	echo_default
 }
 

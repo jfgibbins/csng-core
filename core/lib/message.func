@@ -514,7 +514,17 @@ msg_info() {
 	SPINNER_MSG="$msg"
 	_MSG_BLOCKS+=("$msg")
 
-	if is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
+	if declare -F ncurses_defer_dialog_output > /dev/null 2>&1 &&
+		ncurses_defer_dialog_output info "$msg"; then
+		return 0
+	fi
+
+	_msg_info_render "$msg"
+}
+
+_msg_info_render() {
+	local msg="${1:-}" deferred="${2:-false}"
+	if [[ "$deferred" == true ]] || is_verbose_mode || is_alpine || [[ -n "${_CSNG_TIMING_PREFIX:-}" ]]; then
 		local HOURGLASS="${TAB}⏳${TAB}" timing_prefix="${_CSNG_TIMING_PREFIX:-}"
 		unset _CSNG_TIMING_PREFIX
 		printf '\r\033[K%b%b%b%b\n' "$timing_prefix" "$HOURGLASS" "${INF}" "${msg}${CL}"
@@ -581,6 +591,11 @@ msg_ok() {
 
 	local msg="$1"
 	[[ -z "$msg" ]] && return
+
+	if declare -F ncurses_defer_dialog_output > /dev/null 2>&1 &&
+		ncurses_defer_dialog_output ok "$msg"; then
+		return 0
+	fi
 
 	CS_STEP_DONE="$(strip_ansi "$msg")"
 	CS_STEP=""

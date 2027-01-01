@@ -182,8 +182,8 @@ echo_default() {
 	if [ "$VERBOSE" == "yes" ]; then
 		_csng_summary_item "Verbose" "Enabled" "${SEARCH}${BOLD}${DGN}Verbose Mode: ${BGN}Enabled${CL}"
 	fi
-	echo -e "${CREATING}${BOLD}${BL}Creating a ${APP} LXC using the above default settings${CL}"
-	echo -e "  "
+	_csng_emit_or_defer "${CREATING}${BOLD}${BL}Creating a ${APP} LXC using the above default settings${CL}"
+	_csng_emit_or_defer "  "
 
 	# Log settings to file
 	log_section "CONTAINER SETTINGS - ${APP}"
@@ -271,6 +271,7 @@ install_script() {
 	# Show APP Header + run preflight checks
 	# header_info
 	run_preflight
+	prepare_container || return $?
 	ncurses_dialog_session _install_script_menu "$@"
 }
 
@@ -335,7 +336,7 @@ _install_script_menu() {
 		case "$CHOICE" in
 			1 | default | DEFAULT)
 				# header_info
-				echo -e "${DEFAULT}${BOLD}${BL}Using Default Settings on node $PVEHOST_NAME${CL}"
+				_csng_emit_or_defer "${DEFAULT}${BOLD}${BL}Using Default Settings on node $PVEHOST_NAME${CL}"
 				VERBOSE="no"
 				METHOD="default"
 				base_settings "$VERBOSE"
@@ -345,7 +346,7 @@ _install_script_menu() {
 				;;
 			2 | advanced | ADVANCED)
 				# header_info
-				echo -e "${ADVANCED}${BOLD}${RD}Using Advanced Install on node $PVEHOST_NAME${CL}"
+				_csng_emit_or_defer "${ADVANCED}${BOLD}${RD}Using Advanced Install on node $PVEHOST_NAME${CL}"
 				METHOD="advanced"
 				base_settings
 				advanced_settings
@@ -364,7 +365,7 @@ _install_script_menu() {
 			"$APPDEFAULTS_OPTION" | appdefaults | APPDEFAULTS)
 				if [ -f "$(get_app_defaults_path)" ]; then
 					# header_info
-					echo -e "${DEFAULT}${BOLD}${BL}Using App Defaults for ${APP} on node $PVEHOST_NAME${CL}"
+					_csng_emit_or_defer "${DEFAULT}${BOLD}${BL}Using App Defaults for ${APP} on node $PVEHOST_NAME${CL}"
 					METHOD="appdefaults"
 					load_vars_file "$(get_app_defaults_path)" "yes" "" "yes" # Force override script defaults, the app's own settings included
 					base_settings
@@ -384,7 +385,7 @@ _install_script_menu() {
 				;;
 			generated | GENERATED)
 				# header_info
-				echo -e "${DEFAULT}${BOLD}${BL}Using Generated Settings on node $PVEHOST_NAME${CL}"
+				_csng_emit_or_defer "${DEFAULT}${BOLD}${BL}Using Generated Settings on node $PVEHOST_NAME${CL}"
 				VERBOSE="no"
 				METHOD="generated"
 				base_settings "$VERBOSE"
@@ -1245,7 +1246,23 @@ start() {
 
 	if command -v pveversion > /dev/null 2>&1; then
 		runtime_script_status_guard install || exit 0
-		install_script || return 0
+		if install_script "$@"; then
+			:
+		else
+			local install_status=$?
+			release_ctid_reservation
+			return "$install_status"
+		fi
+		if [[ "${var_update:-0}" == 1 ]]; then
+			CT_ID="${var_ctid}"
+		fi
+		if reserve_ctid; then
+			:
+		else
+			local reserve_status=$?
+			release_ctid_reservation
+			return "$reserve_status"
+		fi
 		return 0
 	elif [[ "$_cs_platform" == "pve" || "$_cs_platform" == "incus" ]]; then
 		msg_error "This is a ${_cs_platform} host, not a container - refusing to update it"

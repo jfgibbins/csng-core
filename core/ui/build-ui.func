@@ -108,11 +108,59 @@ variables() {
 }
 
 run_preflight() {
-	:
+	[[ "${ENABLE_PREFLIGHT:-0}" == 1 ]] || return 0
+	if ! declare -F run_preflight_full >/dev/null 2>&1 &&
+		declare -F _csng_source_repo_file >/dev/null 2>&1; then
+		_csng_source_repo_file core core/host/preflight.func || return $?
+	fi
+	if declare -F run_preflight_full >/dev/null 2>&1; then
+		run_preflight_full
+		return $?
+	fi
+	msg_error "ENABLE_PREFLIGHT=1, but the optional full preflight checks are not implemented in this core build."
+	return 1
 }
 
 maxkeys_check() {
-	:
+	if ! command -v pveversion >/dev/null 2>&1 && command -v incus >/dev/null 2>&1 &&
+		[[ "$(LC_ALL=C incus remote get-default 2>/dev/null || echo local)" != local ]]; then
+		return 0
+	fi
+
+	local maxkeys maxbytes used_keys used_bytes threshold_keys threshold_bytes
+	local new_maxkeys new_maxbytes failure=0
+	maxkeys="$(cat /proc/sys/kernel/keys/maxkeys 2>/dev/null || echo 0)"
+	maxbytes="$(cat /proc/sys/kernel/keys/maxbytes 2>/dev/null || echo 0)"
+	if [[ ! "$maxkeys" =~ ^[0-9]+$ || ! "$maxbytes" =~ ^[0-9]+$ ]] ||
+		((maxkeys == 0 || maxbytes == 0)); then
+		msg_error "Unable to read kernel key limits."
+		exit 107
+	fi
+
+	used_keys="$(awk '/100000:/ {print $2}' /proc/key-users 2>/dev/null || echo 0)"
+	used_bytes="$(awk '/100000:/ {split($5, a, "/"); print a[1]}' /proc/key-users 2>/dev/null || echo 0)"
+	[[ "$used_keys" =~ ^[0-9]+$ ]] || used_keys=0
+	[[ "$used_bytes" =~ ^[0-9]+$ ]] || used_bytes=0
+	threshold_keys=$((maxkeys - 100))
+	threshold_bytes=$((maxbytes - 1000))
+	new_maxkeys=$((maxkeys * 2))
+	new_maxbytes=$((maxbytes * 2))
+	((used_keys > threshold_keys || used_bytes > threshold_bytes)) && failure=1
+	((failure == 0)) && return 0
+
+	msg_warn "Kernel key usage is near its limit (keys ${used_keys}/${maxkeys}, bytes ${used_bytes}/${maxbytes})."
+	local config=/etc/sysctl.d/98-community-scripts.conf
+	if prompt_confirm "Raise the kernel key limits now?" y 60; then
+		if printf 'kernel.keys.maxkeys = %s\nkernel.keys.maxbytes = %s\n' \
+			"$new_maxkeys" "$new_maxbytes" > "$config" 2>/dev/null &&
+			sysctl --system >/dev/null 2>&1; then
+			msg_ok "Raised kernel key limits."
+			return 0
+		fi
+		msg_error "Could not apply ${config}."
+	fi
+	msg_error "Raise kernel.keys.maxkeys to ${new_maxkeys} and kernel.keys.maxbytes to ${new_maxbytes}, then run 'sysctl --system'."
+	exit 108
 }
 
 # ==============================================================================

@@ -67,7 +67,7 @@ case "$1" in
 		msg_ok "completed message"
 		msg_custom "$CREATING" "$GN" "formatted custom message"
 		read -r terminal_rows terminal_cols < <(stty size < /dev/tty)
-		expected_width=$((terminal_cols * 3 / 4 - 3))
+		expected_width=$((terminal_cols * 3 / 5 - 3))
 		[[ "$(ncurses_main_content_width)" == "$expected_width" ]]
 		msg_separator "Main pane separator sample"
 		printf 'stderr diagnostics\n' >&2
@@ -85,8 +85,10 @@ case "$1" in
 		[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 		ncurses_set_value "Stale" "remove"
 		ncurses_clear_values
-		ncurses_set_value "CTID" "100" "🆔 Container ID:"
+		ncurses_set_value $'\033[31mCTID\033[0m' $'\033[32m100\033[0m' $'\033[1m🆔 Container ID:\033[0m'
 		ncurses_set_value "OS" "ubuntu (26.04)" "🖥️ Operating System:"
+		ncurses_set_value $'\033[35mANSI key\033[0m' $'\033[36m42\033[0m'
+		ncurses_set_value "Type" "Unprivileged" '\033[1m📦 Container Type:\033[0m'
 		_csng_summary_item "RAM" "512 MiB" "RAM Size: 512 MiB"
 		printf 'sidebar main output retained\n'
 		;;
@@ -139,6 +141,11 @@ case "$1" in
 			local result status
 			result=$(whiptail --menu test 3>&1 1>&2 2>&3)
 			[[ "$result" == "selected-item" ]]
+			msg_info "Loading defaults from test/default.vars"
+			[[ "${_CSNG_NCURSES_DEFERRED_OUTPUT_TYPES[-1]:-}" == info ]]
+			msg_ok "Loaded test default.vars"
+			_csng_emit_or_defer "Using User Defaults (default.vars)"
+			_csng_emit_or_defer "Creating a Test LXC using the above default settings"
 			if whiptail --yesno cancel; then
 				return 1
 			else
@@ -154,10 +161,15 @@ case "$1" in
 		printf 'dialog session remained suspended between whiptail calls\n'
 		;;
 	start-dialog-session)
+		source "$CORE_DIR/core/pve/backend.func"
 		source "$CORE_DIR/core/ui/menu.func"
 		_csng_source_repo_file() { :; }
 		pveversion() { :; }
+		validate_container_id() { return 0; }
 		runtime_script_status_guard() { return 0; }
+		_CSNG_CTID_LOCK_DIR="$CSNG_TEST_LOCK_ROOT"
+		NEXTID=100
+		var_method=normal
 		install_script() {
 			[[ "${_CSNG_NCURSES_ACTIVE:-false}" == true ]]
 			printf 'preflight remains in ncurses\n'
@@ -181,7 +193,7 @@ case "$1" in
 			printf 'start did not resume ncurses after install dialogs\n' >&2
 			exit 1
 		fi
-		printf 'start kept consecutive whiptail calls in one dialog session\n'
+		printf 'start dialog session complete\n'
 		;;
 	settings-exit)
 		source "$CORE_DIR/core/ui/menu.func"
@@ -248,7 +260,7 @@ import sys
 capture = Path(sys.argv[1]).read_bytes()
 mode = sys.argv[2]
 search_capture = (
-    re.sub(rb"[^ -~]", b"", re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", capture))
+    re.sub(rb"[^ -~]", b"", re.sub(rb"\x1b[()][0-9A-Za-z]|\x1b\[[0-?]*[ -/]*[@-~]", b"", capture))
     if mode == "sidebar" else capture
 )
 expected = {
@@ -282,9 +294,14 @@ expected = {
         "╦".encode(),
     ),
     "sidebar": (
-        b"Container ID = 100",
-        b"Operating System = ubuntu (26.04)",
-        b"RAM Size = 512 MiB",
+        b"Container ID",
+        b"100",
+        b"Operating System",
+        b"ubuntu (26.04)",
+        b"ANSI key = 42",
+        b"Container Type = Unprivileged",
+        b"RAM Size",
+        b"512 MiB",
         b"sidebar main output retained",
     ),
     "default": (
@@ -320,13 +337,17 @@ expected = {
     "dialog-session": (
         b"FAKE_WHIPTAIL_MENU",
         b"FAKE_WHIPTAIL_YESNO",
+        b"Loading defaults from test/default.vars",
+        b"Loaded test default.vars",
+        b"Using User Defaults (default.vars)",
+        b"Creating a Test LXC",
         b"dialog session remained suspended between whiptail calls",
     ),
     "start-dialog-session": (
         b"FAKE_WHIPTAIL_MENU",
         b"FAKE_NANO_EDITOR",
         b"FAKE_WHIPTAIL_YESNO",
-        b"start kept consecutive whiptail calls in one dialog session",
+        b"start dialog session complete",
         b"preflight remains in ncurses",
     ),
     "settings-exit": (
@@ -348,6 +369,10 @@ if mode == "sidebar" and b"Stale" in search_capture:
     raise SystemExit("FAIL ncurses sidebar clear retained a stale value")
 if mode == "sidebar" and "🆔".encode() not in capture:
     raise SystemExit("FAIL ncurses sidebar discarded icon labels")
+if mode == "sidebar" and any(code in search_capture for code in (
+    b"[31m", b"[32m", b"[35m", b"[36m", b"[1m", b"[0m", b"\\033"
+)):
+    raise SystemExit("FAIL ncurses sidebar rendered raw ANSI styling codes")
 if mode in ("default", "override") and b"Terminated" in capture:
     raise SystemExit("FAIL ncurses spinner shutdown leaked a Terminated notice")
 print(f"PASS ncurses {mode} case")
@@ -363,7 +388,7 @@ run_case trace
 run_case sidebar
 run_case dialog "PATH=$tmp/bin:$PATH"
 run_case dialog-session "PATH=$tmp/bin:$PATH"
-run_case start-dialog-session "PATH=$tmp/bin:$PATH"
+run_case start-dialog-session "PATH=$tmp/bin:$PATH" "CSNG_TEST_LOCK_ROOT=$tmp/locks"
 run_case settings-exit "PATH=$tmp/bin:$PATH"
 
 run_interactive_case() {

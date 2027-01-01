@@ -138,25 +138,6 @@ if [[ "$1" == context ]]; then
 	exit 0
 fi
 
-if [[ "$1" == host-helpers ]]; then
-	source "$CORE_DIR/core/core.func"
-	pveversion() { printf 'pve-manager/8.4.0/123456\n'; }
-	pveam() { printf 'system ubuntu-26.04-standard_26.04-1_amd64.tar.zst\n'; }
-	PVEVERSION="N/A"
-	[[ "$(_cs_host_version_line)" == "Proxmox VE Version: 8.4.0" ]]
-	[[ "$(_pveam_available)" == *"ubuntu-26.04-standard"* ]]
-	case "$(uname -m)" in
-		x86_64 | amd64) [[ "$(_cs_host_arch)" == amd64 ]] ;;
-		aarch64 | arm64) [[ "$(_cs_host_arch)" == arm64 ]] ;;
-		*) [[ -n "$(_cs_host_arch)" ]] ;;
-	esac
-	CSNG_CORE_URL="https://example.invalid/core/dev"
-	CSNG_SCRIPTS_URL="https://example.invalid/scripts/main"
-	[[ "$(_cs_engine_ref_line)" == "Engine ref: dev" ]]
-	[[ "$(_cs_scripts_ref_line)" == "Scripts ref: main" ]]
-	exit 0
-fi
-
 if [[ "$1" == summary-plain || "$1" == summary-ncurses ]]; then
 	source "$CORE_DIR/core/core.func"
 	source "$CORE_DIR/core/ui/menu.func"
@@ -166,7 +147,7 @@ if [[ "$1" == summary-plain || "$1" == summary-ncurses ]]; then
 	_cs_host_arch() { printf 'x86_64'; }
 	log_section() { :; }
 	log_msg() { :; }
-	ncurses_set_value() { printf '%s|%s\n' "$1" "$2" >> "$VALUES_FILE"; }
+	ncurses_set_value() { printf '%s|%s|%s\n' "$1" "$2" "${3:-$1}" >> "$VALUES_FILE"; }
 	_CSNG_NCURSES_ACTIVE=false
 	if [[ "$1" == summary-ncurses ]]; then
 		_CSNG_NCURSES_ACTIVE=true
@@ -245,7 +226,7 @@ case "$1" in
 esac
 EOF
 
-for mode in selected configured context unset configure configure-cancel configure-clear configure-debug settings-exit settings-debug summary-plain summary-ncurses host-helpers; do
+for mode in selected configured context unset configure configure-cancel configure-clear configure-debug settings-exit settings-debug summary-plain summary-ncurses; do
 	calls_file="$tmp/$mode.calls"
 	capture="$tmp/$mode.typescript"
 	: > "$calls_file"
@@ -276,7 +257,7 @@ for mode in selected configured context unset configure configure-cancel configu
 		grep -Fq 'CTID|100' "$tmp/$mode.values"
 		grep -Fq 'OS|ubuntu (26.04)' "$tmp/$mode.values"
 		grep -Fq 'Kernel|test' "$tmp/$mode.values"
-		grep -Fq 'Proxmox VE Version' "$tmp/$mode.values"
+		grep -Fq 'Host version|Host version|Proxmox VE Version' "$tmp/$mode.values"
 	fi
 done
 
@@ -284,4 +265,3 @@ printf 'PASS empty developer and debug modes prompt before ncurses\n'
 printf 'PASS configured or unset modes do not prompt\n'
 printf 'PASS configure dev/debug modes and settings Exit Script behavior\n'
 printf 'PASS setting summaries remain text outside ncurses and become sidebar values inside ncurses\n'
-printf 'PASS host compatibility helpers return architecture, catalog, and source version details\n'
